@@ -1,0 +1,10 @@
+{
+  "name": "flash-pwa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A quiet iPad client for DeepSeek V4.1 Flash.",
+  "scripts": {
+    "start": "python -m http.server 8123"
+  }
+}

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flash</title>
+<meta name="description" content="A quiet client for DeepSeek V4.1 Flash.">
+<meta name="theme-color" content="#0a0a0b">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flash">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="./app.css">
+<script>
+  // Apply saved theme before first paint to avoid a flash of the wrong background.
+  try {
+    var s = JSON.parse(localStorage.getItem('flash.settings') || '{}');
+    var t = s.theme || 'dark';
+    var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (s.fontSize) document.documentElement.style.setProperty('--reading-size', s.fontSize + 'px');
+  } catch (e) {}
+</script>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7.5" y="7.5" width="9" height="9" rx="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l4.5-4.5a2 2 0 0 1 2.8 0L20 20"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3H6.5A2.5 2.5 0 0 0 4 5.5v6A2.5 2.5 0 0 0 6.5 14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.4l2.31 6.29 6.29 2.31-6.29 2.31L12 20.6l-2.31-6.29L3.4 12l6.29-2.31z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.5 6.8"/><path d="M14 10a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.3-1.3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M15.5 12v2"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V4M8 8l4-4 4 4M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="对话列表">
+    <div class="sidebar__head">
+      <div class="wordmark"><svg class="wordmark__mark"><use href="#i-spark"/></svg>Flash</div>
+      <button class="icon-btn sidebar__close" id="sidebarClose" aria-label="收起侧栏">
+        <svg><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <button class="new-chat" id="newChatBtn">
+      <svg class="icon"><use href="#i-plus"/></svg>
+      <span>新对话</span>
+    </button>
+
+    <label class="search">
+      <svg class="icon"><use href="#i-search"/></svg>
+      <input id="searchInput" type="search" placeholder="搜索" autocomplete="off" spellcheck="false">
+    </label>
+
+    <nav class="conv-list" id="convList" aria-label="对话"></nav>
+
+    <div class="sidebar__foot">
+      <button class="foot-btn" id="settingsBtn">
+        <svg class="icon"><use href="#i-sliders"/></svg><span>设置</span>
+      </button>
+      <span class="side-meta" id="sideMeta"></span>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <main class="main" id="main">
+    <header class="topbar" id="topbar">
+      <button class="icon-btn topbar__menu" id="menuBtn" aria-label="对话列表">
+        <svg><use href="#i-menu"/></svg>
+      </button>
+      <button class="topbar__title" id="convTitle" title="重命名">新对话</button>
+      <div class="topbar__actions">
+        <button class="icon-btn" id="exportBtn" aria-label="导出">
+          <svg><use href="#i-download"/></svg>
+        </button>
+        <button class="icon-btn" id="newChatTop" aria-label="新对话">
+          <svg><use href="#i-plus"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="thread" id="thread" role="log" aria-live="polite"></div>
+
+    <button class="scroll-pill" id="scrollPill" hidden>
+      <svg class="icon"><use href="#i-arrow-down"/></svg>
+    </button>
+
+    <div class="composer-wrap" id="composerWrap">
+      <div class="attach-row" id="attachRow" hidden></div>
+      <div class="composer" id="composer">
+        <textarea id="input" rows="1" placeholder="发消息" enterkeyhint="enter"
+                  autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
+        <div class="composer__bar">
+          <div class="composer__left">
+            <button class="icon-btn" id="photoBtn" aria-label="添加图片">
+              <svg><use href="#i-image"/></svg>
+            </button>
+            <button class="chip" id="thinkChip" aria-pressed="false" title="深度思考">
+              <svg class="icon chip__icon"><use href="#i-spark"/></svg><span>思考</span>
+            </button>
+            <button class="chip" id="webChip" aria-pressed="false" title="联网搜索">
+              <svg class="icon chip__icon"><use href="#i-link"/></svg><span>联网</span>
+            </button>
+          </div>
+          <div class="composer__right">
+            <button class="icon-btn" id="micBtn" aria-label="语音输入">
+              <svg><use href="#i-mic"/></svg>
+            </button>
+            <button class="send-btn" id="sendBtn" aria-label="发送" disabled>
+              <svg class="send-btn__icon"><use href="#i-send"/></svg>
+              <svg class="send-btn__stop"><use href="#i-stop"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="composer__foot">
+        <span id="composerHint">Enter 换行 · ⌘↵ 发送</span>
+      </div>
+    </div>
+
+    <div class="offline-bar" id="offlineBar" hidden>当前离线，草稿会保存在本地</div>
+  </main>
+</div>
+
+<dialog class="modal" id="settingsDlg">
+  <form method="dialog" class="modal__card">
+    <header class="modal__head">
+      <h2>设置</h2>
+      <button class="icon-btn" id="settingsClose" value="close" aria-label="关闭">
+        <svg><use href="#i-close"/></svg>
+      </button>
+    </header>
+    <div class="modal__body">
+      <section class="group">
+        <h3 class="group__title">连接</h3>
+        <label class="field">
+          <span class="field__label">API Key</span>
+          <div class="field__row">
+            <input id="setKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+            <button type="button" class="mini-btn" id="toggleKey">显示</button>
+          </div>
+          <span class="field__hint">只保存在这台设备上，可在 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">platform.deepseek.com</a> 申请</span>
+        </label>
+        <label class="field">
+          <span class="field__label">模型</span>
+          <input id="setModel" type="text" placeholder="deepseek-flash" autocomplete="off" spellcheck="false">
+        </label>
+        <details class="advanced">
+          <summary>高级</summary>
+          <label class="field">
+            <span class="field__label">接口地址</span>
+            <input id="setBase" type="url" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">
+            <span class="field__label">系统提示词 <small>（新对话生效）</small></span>
+            <textarea id="setSystem" rows="3" placeholder="留空即可"></textarea>
+          </label>
+        </details>
+      </section>
+
+      <section class="group">
+        <h3 class="group__title">外观</h3>
+        <div class="field">
+          <span class="field__label">主题</span>
+          <div class="segmented" id="themeSeg" role="radiogroup">
+            <button type="button" data-theme="dark" role="radio">深色</button>
+            <button type="button" data-theme="light" role="radio">浅色</button>
+            <button type="button" data-theme="system" role="radio">跟随系统</button>
+          </div>
+        </div>
+        <label class="field">
+          <span class="field__label">正文字号 <output id="fontOut">17px</output></span>
+          <input id="setFont" type="range" min="15" max="21" step="1">
+        </label>
+        <label class="switch">
+          <span>回车直接发送</span>
+          <input id="setEnterSend" type="checkbox">
+          <i></i>
+        </label>
+      </section>
+
+      <section class="group">
+        <h3 class="group__title">默认开关</h3>
+        <label class="switch">
+          <span>深度思考</span>
+          <input id="setThink" type="checkbox">
+          <i></i>
+        </label>
+        <label class="switch">
+          <span>联网搜索</span>
+          <input id="setWeb" type="checkbox">
+          <i></i>
+        </label>
+      </section>
+
+      <section class="group">
+        <h3 class="group__title">数据</h3>
+        <div class="row-btns">
+          <button type="button" class="ghost-btn" id="exportAllBtn">导出全部</button>
+          <button type="button" class="ghost-btn danger" id="clearAllBtn">清空对话</button>
+        </div>
+        <p class="field__hint" id="usageHint"></p>
+      </section>
+    </div>
+    <footer class="modal__foot">
+      <span class="modal__note" id="saveNote"></span>
+      <button class="primary-btn" value="ok" id="settingsDone">完成</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="modal modal--small" id="promptDlg">
+  <form method="dialog" class="modal__card">
+    <header class="modal__head"><h2 id="promptTitle">重命名</h2></header>
+    <div class="modal__body">
+      <input id="promptInput" class="flat-input" type="text" autocomplete="off">
+    </div>
+    <footer class="modal__foot modal__foot--end">
+      <button class="ghost-btn" value="cancel">取消</button>
+      <button class="primary-btn" value="ok">确定</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="modal modal--small" id="confirmDlg">
+  <form method="dialog" class="modal__card">
+    <header class="modal__head"><h2 id="confirmTitle">确认</h2></header>
+    <div class="modal__body"><p id="confirmText" class="confirm-text"></p></div>
+    <footer class="modal__foot modal__foot--end">
+      <button class="ghost-btn" value="cancel">取消</button>
+      <button class="danger-btn" value="ok" id="confirmOk">删除</button>
+    </footer>
+  </form>
+</dialog>
+
+<div class="recorder" id="recorder" hidden>
+  <div class="recorder__dot"></div>
+  <span class="recorder__time" id="recTime">0:00</span>
+  <span class="recorder__label" id="recLabel">正在录音</span>
+  <button class="ghost-btn" id="recCancel">取消</button>
+  <button class="primary-btn" id="recStop">完成</button>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>window.Prism = window.Prism || {}; window.Prism.manual = true;</script>
+<script src="./vendor/marked.min.js"></script>
+<script src="./vendor/prism.min.js"></script>
+<script src="./vendor/prism-langs.min.js"></script>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
