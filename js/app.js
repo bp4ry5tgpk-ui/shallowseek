@@ -7,10 +7,12 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js';
-import { VoiceRecorder } from './asr.js';
+} from './store.js?v=6';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=6';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=6';
+import { VoiceRecorder } from './asr.js?v=6';
+
+const APP_VERSION = 'v6';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -759,7 +761,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=6" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
@@ -1518,9 +1520,10 @@ function fillSettingsForm() {
 
 async function refreshUsageHint() {
   const used = await estimateUsage();
-  el.usageHint.textContent = used
+  const base = used
     ? `本机已占用 ${(used / 1048576).toFixed(1)} MB`
     : '对话与密钥只存在这台设备上';
+  el.usageHint.textContent = `${base} · 版本 ${APP_VERSION}`;
 }
 
 function readSettingsForm() {

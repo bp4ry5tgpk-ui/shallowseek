@@ -1,23 +1,24 @@
 /* shallowseek service worker — app shell only, API calls always go to the network. */
 
-const VERSION = 'shallowseek-v5';
+const VERSION = 'shallowseek-v6';
+const V = '?v=6';
 const SHELL = [
   './',
   './index.html',
-  './app.css',
-  './js/app.js',
-  './js/api.js',
-  './js/asr.js',
-  './js/markdown.js',
-  './js/store.js',
-  './js/persona.js',
+  './app.css' + V,
+  './js/app.js' + V,
+  './js/api.js' + V,
+  './js/asr.js' + V,
+  './js/markdown.js' + V,
+  './js/store.js' + V,
+  './js/persona.js' + V,
   './vendor/marked.min.js',
   './vendor/prism.min.js',
   './vendor/prism-langs.min.js',
-  './manifest.webmanifest',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './manifest.webmanifest' + V,
+  './icons/icon-180.png' + V,
+  './icons/icon-192.png' + V,
+  './icons/icon-512.png' + V,
 ];
 
 self.addEventListener('install', (event) => {
@@ -41,6 +42,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // never touch api.deepseek.com
 
+  // Always prefer the network so a new build shows up on the next load; the
+  // cache is only a fallback for offline use.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -51,23 +54,24 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./index.html').then((hit) => hit || Response.error()))
+        .catch(() =>
+          caches.match('./index.html')
+            .then((hit) => hit || caches.match('./'))
+            .then((hit) => hit || Response.error())
+        )
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() => caches.match(request).then((hit) => hit || Response.error()))
   );
 });
