@@ -1,6 +1,6 @@
 /* Flash service worker — app shell only, API calls always go to the network. */
 
-const VERSION = 'flash-v1';
+const VERSION = 'flash-v2';
 const SHELL = [
   './',
   './index.html',

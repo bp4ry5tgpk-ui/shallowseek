@@ -36,11 +36,15 @@ const state = {
   attachments: [],
   live: null,
   liveRaf: 0,
+  liveTimer: 0,
   recorder: null,
   recTimer: 0,
   transcribing: false,
   menu: null,
   stick: true,
+  openToken: 0,
+  removedIds: new Set(),
+  drafts: new Map(),
 };
 
 const mqNarrow = window.matchMedia('(max-width: 900px)');
@@ -50,6 +54,11 @@ const mqNarrow = window.matchMedia('(max-width: 900px)');
 const uid = () =>
   (crypto.randomUUID && crypto.randomUUID()) ||
   'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+const safeLS = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
+};
 
 function toast(message, ms = 2200) {
   el.toast.textContent = message;
@@ -113,6 +122,27 @@ function download(name, text, mime = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+/** Save a text file. On iPad the Web Share sheet is far more reliable than <a download>. */
+async function saveText(name, text, mime) {
+  try {
+    if (typeof File !== 'undefined' && navigator.canShare) {
+      const blob = new Blob([text], { type: mime + ';charset=utf-8' });
+      const file = new File([blob], name, { type: mime });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: name });
+          return 'shared';
+        } catch (err) {
+          if (err && err.name === 'AbortError') return 'canceled';
+          // any other failure: fall back to the download path
+        }
+      }
+    }
+  } catch { /* fall through */ }
+  download(name, text, mime);
+  return 'downloaded';
+}
+
 /* ------------------------------------------------------------ boot */
 
 function cacheEls() {
@@ -134,7 +164,7 @@ function cacheEls() {
   el.fileInput.type = 'file';
   el.fileInput.accept = 'image/*';
   el.fileInput.multiple = true;
-  el.fileInput.hidden = true;
+  el.fileInput.className = 'sr-only-input';
   document.body.append(el.fileInput);
 }
 
@@ -147,10 +177,10 @@ async function boot() {
   state.list = await listConversations();
   renderSidebar();
 
-  const lastId = localStorage.getItem('flash.last');
+  const lastId = safeLS.get('flash.last');
   const target = state.list.find((c) => c.id === lastId) || state.list[0];
   if (target) await openConversation(target.id, { silent: true });
-  else startNewChat();
+  else startNewChat({ focus: false });
 
   registerServiceWorker();
   updateOffline();
@@ -289,8 +319,17 @@ function closeConvMenu() {
 
 /* ------------------------------------------------------------ conversations */
 
-function startNewChat() {
+function saveDraft() {
+  if (!state.conv) return;
+  const value = el.input.value;
+  if (value) state.drafts.set(state.conv.id, value);
+  else state.drafts.delete(state.conv.id);
+}
+
+function startNewChat({ focus = true } = {}) {
   if (state.streaming) stopStreaming();
+  saveDraft();
+  state.openToken += 1;
   state.conv = {
     id: uid(),
     title: '新对话',
@@ -315,16 +354,19 @@ function startNewChat() {
   renderSidebar();
   closeConvMenu();
   if (mqNarrow.matches) closeSidebar();
-  if (!mqNarrow.matches) el.input.focus();
+  if (!mqNarrow.matches && focus) el.input.focus();
 }
 
 async function openConversation(id, { silent = false } = {}) {
-  if (state.streaming) stopStreaming();
   if (state.conv && state.conv.id === id && !silent) return;
+  if (state.streaming) stopStreaming();
 
   const meta = state.list.find((c) => c.id === id);
   if (!meta) return;
+  saveDraft();
+  const token = ++state.openToken;
   const messages = await loadMessages(id);
+  if (token !== state.openToken) return;
   state.conv = {
     id: meta.id,
     title: meta.title,
@@ -339,7 +381,8 @@ async function openConversation(id, { silent = false } = {}) {
   state.attachments = [];
   state.live = null;
   state.stick = true;
-  localStorage.setItem('flash.last', id);
+  safeLS.set('flash.last', id);
+  el.input.value = state.drafts.get(id) || '';
   renderAttachments();
   syncChips();
   renderThread();
@@ -352,6 +395,7 @@ async function openConversation(id, { silent = false } = {}) {
 async function persist(target) {
   const conv = target || state.conv;
   if (!conv || !conv.messages.length) return;
+  if (state.removedIds.has(conv.id)) return;
   conv.updatedAt = Date.now();
   const meta = {
     id: conv.id,
@@ -372,7 +416,7 @@ async function persist(target) {
   }
   state.list = await listConversations();
   renderSidebar();
-  if (state.conv && state.conv.id === conv.id) localStorage.setItem('flash.last', conv.id);
+  if (state.conv && state.conv.id === conv.id) safeLS.set('flash.last', conv.id);
 }
 
 async function renameConversation(meta) {
@@ -399,6 +443,8 @@ async function removeConversation(meta) {
     okLabel: '删除',
   });
   if (!ok) return;
+  state.removedIds.add(meta.id);
+  state.drafts.delete(meta.id);
   await deleteConversation(meta.id);
   state.list = await listConversations();
   renderSidebar();
@@ -413,8 +459,9 @@ async function exportConversation(id) {
   if (!meta) return;
   const messages = state.conv && state.conv.id === id ? state.conv.messages : await loadMessages(id);
   const md = conversationToMarkdown(meta, messages);
-  download(`${safeName(meta.title)}.md`, md, 'text/markdown');
-  toast('已导出');
+  const how = await saveText(`${safeName(meta.title)}.md`, md, 'text/markdown');
+  if (how === 'canceled') return;
+  toast(how === 'shared' ? '已分享' : '已导出');
 }
 
 function safeName(name) {
@@ -431,8 +478,10 @@ async function exportAll() {
     exportedAt: new Date().toISOString(),
     conversations: rows,
   };
-  download(`flash-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), 'application/json');
-  toast('已导出全部对话');
+  const name = `flash-${new Date().toISOString().slice(0, 10)}.json`;
+  const how = await saveText(name, JSON.stringify(payload, null, 2), 'application/json');
+  if (how === 'canceled') return;
+  toast(how === 'shared' ? '已分享' : '已导出全部对话');
 }
 
 /* ------------------------------------------------------------ thread */
@@ -598,7 +647,15 @@ function errorEl(msg) {
 }
 
 function actionsEl(msg) {
-  const isLast = state.conv && state.conv.messages[state.conv.messages.length - 1] === msg;
+  const messages = state.conv ? state.conv.messages : [];
+  const isLast = messages[messages.length - 1] === msg;
+  let isLastUser = false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === 'user') {
+      isLastUser = messages[i] === msg;
+      break;
+    }
+  }
   const actions = document.createElement('div');
   actions.className = 'msg__actions';
 
@@ -614,7 +671,7 @@ function actionsEl(msg) {
 
   if (msg.role === 'user') {
     if (msg.content) add('复制', ICONS.copy, () => copyAndToast(msg.content));
-    if (isLast && !state.streaming) {
+    if (isLastUser && !state.streaming) {
       add('编辑', ICONS.edit, () => editLastUser(msg));
     }
   } else {
@@ -632,8 +689,15 @@ function metaEl(msg) {
     bits.push(`${formatNumber(msg.usage.prompt_tokens || 0)} 输入 · ${formatNumber(msg.usage.completion_tokens)} 输出`);
   }
   if (msg.reasoningTokens) bits.push(`思考 ${formatNumber(msg.reasoningTokens)}`);
+  if (msg.searchCount) {
+    const n = (msg.searchCount.tool_search || 0) + (msg.searchCount.tool_fetch || 0);
+    if (n > 0) bits.push(`联网 ${n} 次`);
+  }
   if (msg.stopped) bits.push('已停止');
   if (msg.finishReason === 'length') bits.push('达到长度上限');
+  else if (msg.finishReason === 'content_filter') bits.push('被安全策略拦截');
+  else if (msg.finishReason === 'insufficient_system_resource') bits.push('服务资源不足');
+  else if (msg.finishReason === 'aborted') bits.push('服务端中止');
   if (!bits.length) return null;
   const meta = document.createElement('div');
   meta.className = 'msg__meta';
@@ -666,15 +730,20 @@ function mountLive(msg) {
     article,
     body: article.querySelector('.msg__body'),
     think: article.querySelector('.think'),
+    status: article.querySelector('.live-status'),
   };
 }
 
 function scheduleLivePaint() {
-  if (state.liveRaf) return;
-  state.liveRaf = requestAnimationFrame(() => {
-    state.liveRaf = 0;
-    paintLive();
-  });
+  if (state.liveTimer) return;
+  state.liveTimer = setTimeout(() => {
+    state.liveTimer = 0;
+    if (state.liveRaf) return;
+    state.liveRaf = requestAnimationFrame(() => {
+      state.liveRaf = 0;
+      paintLive();
+    });
+  }, 50);
 }
 
 function paintLive() {
@@ -708,6 +777,19 @@ function paintLive() {
     const caret = document.createElement('span');
     caret.className = 'caret';
     live.body.append(caret);
+  }
+
+  if (msg.toolPhase) {
+    if (!live.status) {
+      live.status = document.createElement('div');
+      live.status.className = 'live-status';
+      live.status.innerHTML = '<span class="live-status__dot"></span><span></span>';
+      live.body.after(live.status);
+    }
+    live.status.lastElementChild.textContent = msg.toolPhase;
+  } else if (live.status) {
+    live.status.remove();
+    live.status = null;
   }
 
   if (state.stick) scrollToBottom();
@@ -748,12 +830,14 @@ function updateSendState() {
     el.sendBtn.disabled = !hasText && !hasImages;
     el.sendBtn.setAttribute('aria-label', '发送');
   }
+  el.thread.setAttribute('aria-live', state.streaming ? 'off' : 'polite');
 }
 
 function autoGrow() {
   const ta = el.input;
   ta.style.height = 'auto';
-  const max = Math.round(window.innerHeight * 0.4);
+  const view = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const max = Math.round(view * 0.4);
   ta.style.height = Math.min(ta.scrollHeight, max) + 'px';
 }
 
@@ -782,6 +866,7 @@ async function send() {
   }
 
   el.input.value = '';
+  state.drafts.delete(conv.id);
   state.attachments = [];
   renderAttachments();
   autoGrow();
@@ -814,8 +899,9 @@ async function runAssistant() {
     reasoning: '',
     createdAt: Date.now(),
     streaming: true,
-    model: conv.model || state.settings.model,
+    model: state.settings.model || 'deepseek-flash',
   };
+  conv.model = assistant.model;
   conv.messages.push(assistant);
 
   state.streaming = true;
@@ -831,7 +917,7 @@ async function runAssistant() {
 
   try {
     for await (const event of chatStream({
-      settings: { ...state.settings, model: conv.model || state.settings.model },
+      settings: state.settings,
       messages: history,
       thinking: conv.thinking,
       web: conv.web,
@@ -839,6 +925,7 @@ async function runAssistant() {
     })) {
       if (event.type === 'content') {
         if (!ttft) ttft = Date.now() - startedAt;
+        assistant.toolPhase = '';
         assistant.content += event.text;
         scheduleLivePaint();
       } else if (event.type === 'reasoning') {
@@ -847,21 +934,32 @@ async function runAssistant() {
       } else if (event.type === 'annotations') {
         assistant.citations = mergeCitations(assistant.citations, event.list);
         scheduleLivePaint();
+      } else if (event.type === 'server_tool_calls') {
+        assistant.serverToolCalls = event.list;
       } else if (event.type === 'usage') {
         assistant.usage = event.usage;
         if (event.usage && event.usage.completion_tokens_details) {
           assistant.reasoningTokens = event.usage.completion_tokens_details.reasoning_tokens;
         }
+        if (event.usage && event.usage.server_tool_use) {
+          assistant.searchCount = event.usage.server_tool_use;
+        }
       } else if (event.type === 'tool') {
         const phase = event.event && event.event.type;
-        if (phase === 'call_started') assistant.toolPhase = '正在搜索…';
+        if (phase === 'call_started') assistant.toolPhase = '正在联网搜索…';
         if (phase === 'call_completed') assistant.toolPhase = '';
       } else if (event.type === 'finish') {
         assistant.finishReason = event.reason;
       }
     }
     if (!assistant.content) {
-      assistant.error = '没有收到回答，再试一次。';
+      if (assistant.finishReason === 'content_filter') {
+        assistant.error = '内容被安全策略拦截，换个说法再试。';
+      } else if (assistant.finishReason === 'insufficient_system_resource') {
+        assistant.error = '服务资源不足，回答被中断，稍后重试。';
+      } else {
+        assistant.error = '没有收到回答，再试一次。';
+      }
     }
   } catch (err) {
     if (err && err.name === 'AbortError') {
@@ -987,6 +1085,7 @@ async function addFiles(fileList) {
       toast('这张图读不出来');
     }
   }
+  if (files.length > room) toast('最多 6 张图，只添加了前面的');
   renderAttachments();
   updateSendState();
 }
@@ -1096,6 +1195,7 @@ async function stopRecording(transcribeIt) {
     el.recCancel.hidden = false;
     el.recStop.hidden = false;
     if (text) insertAtCursor(text);
+    else toast('没听清，再说一次');
   } catch (err) {
     state.transcribing = false;
     el.recorder.hidden = true;
@@ -1164,6 +1264,10 @@ function persistSettings({ quiet = true } = {}) {
   state.settings = readSettingsForm();
   saveSettings(state.settings);
   applyTheme(state.settings);
+  if (state.conv && state.conv.messages.length === 0) {
+    state.conv.model = state.settings.model;
+    state.conv.system = state.settings.system;
+  }
   if (!state.conv && !quiet) syncChips();
   el.saveNote.textContent = '已保存';
   clearTimeout(persistSettings.timer);
@@ -1345,7 +1449,12 @@ function bindEvents() {
   });
 
   el.exportBtn.addEventListener('click', () => {
-    if (state.conv) exportConversation(state.conv.id);
+    if (!state.conv) return;
+    if (!state.conv.messages.length) {
+      toast('还没有内容可导出');
+      return;
+    }
+    exportConversation(state.conv.id);
   });
 
   el.searchInput.addEventListener('input', renderSidebar);
@@ -1409,6 +1518,9 @@ function bindEvents() {
       okLabel: '全部删除',
     });
     if (!ok) return;
+    for (const c of state.list) state.removedIds.add(c.id);
+    if (state.conv) state.removedIds.add(state.conv.id);
+    state.drafts.clear();
     await clearAllConversations();
     state.list = [];
     renderSidebar();
@@ -1435,6 +1547,13 @@ function bindEvents() {
 
   window.addEventListener('online', updateOffline);
   window.addEventListener('offline', updateOffline);
+
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  if (darkQuery.addEventListener) {
+    darkQuery.addEventListener('change', () => {
+      if (state.settings.theme === 'system') applyTheme(state.settings);
+    });
+  }
 
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', syncViewport);
@@ -1474,7 +1593,7 @@ function bindEvents() {
   });
 
   window.addEventListener('beforeunload', () => {
-    if (state.conv && state.conv.messages.length) {
+    if (state.conv && state.conv.messages.length && !state.removedIds.has(state.conv.id)) {
       // best effort; IndexedDB writes may not finish
       saveConversation(
         {
@@ -1499,6 +1618,14 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if (!secure) return;
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    location.reload();
+  });
   navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('sw', err));
 }
 

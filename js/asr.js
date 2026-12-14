@@ -97,14 +97,20 @@ export class VoiceRecorder {
       try { await ctx.resume(); } catch { /* resumed again after getUserMedia */ }
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (err) {
+      try { await ctx.close(); } catch { /* ignore */ }
+      throw err;
+    }
 
     if (ctx.state === 'suspended') await ctx.resume();
 

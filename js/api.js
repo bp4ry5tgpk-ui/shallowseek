@@ -103,6 +103,10 @@ export function toApiMessages(messages, system) {
       const entry = { role: 'assistant', content: text };
       // Required when `tools` is present; harmless otherwise.
       if (m.reasoning) entry.reasoning_content = m.reasoning;
+      // Web-search steps + page signatures, so earlier pages stay in context.
+      if (m.serverToolCalls && m.serverToolCalls.length) {
+        entry.server_tool_calls = m.serverToolCalls;
+      }
       out.push(entry);
     }
   }
@@ -194,6 +198,9 @@ export async function* chatStream({ settings, messages, thinking, web, signal })
         if (delta.annotations && delta.annotations.length) {
           yield { type: 'annotations', list: delta.annotations };
         }
+        if (delta.server_tool_calls && delta.server_tool_calls.length) {
+          yield { type: 'server_tool_calls', list: delta.server_tool_calls };
+        }
         if (choice.finish_reason) {
           yield { type: 'finish', reason: choice.finish_reason };
         }
@@ -201,7 +208,8 @@ export async function* chatStream({ settings, messages, thinking, web, signal })
     }
   } finally {
     try {
-      reader.cancel();
+      const pending = reader.cancel();
+      if (pending && pending.catch) pending.catch(() => {});
     } catch { /* already closed */ }
   }
 }
