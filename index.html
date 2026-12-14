@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Flash</title>
-<meta name="description" content="A quiet client for DeepSeek V4.1 Flash.">
+<title>shallowseek</title>
+<meta name="description" content="shallowseek — a quiet client for DeepSeek V4.1 Flash.">
 <meta name="theme-color" content="#0a0a0b">
 <meta name="color-scheme" content="dark light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Flash">
+<meta name="apple-mobile-web-app-title" content="shallowseek">
 <meta name="format-detection" content="telephone=no">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src https: http:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -62,7 +62,7 @@
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="对话列表">
     <div class="sidebar__head">
-      <div class="wordmark"><svg class="wordmark__mark"><use href="#i-spark"/></svg>Flash</div>
+      <div class="wordmark"><img class="wordmark__mark" src="./icons/icon-192.png" alt="">shallowseek</div>
       <button class="icon-btn sidebar__close" id="sidebarClose" aria-label="收起侧栏">
         <svg><use href="#i-close"/></svg>
       </button>
@@ -208,6 +208,14 @@
 
       <section class="group">
         <h3 class="group__title">默认开关</h3>
+        <div class="field">
+          <span class="field__label">思考强度 <small>（思考开启时生效）</small></span>
+          <div class="segmented" id="effortSeg" role="group" aria-label="思考强度">
+            <button type="button" data-effort="low">低</button>
+            <button type="button" data-effort="high">高</button>
+            <button type="button" data-effort="max">最高</button>
+          </div>
+        </div>
         <label class="switch">
           <span>深度思考</span>
           <input id="setThink" type="checkbox">

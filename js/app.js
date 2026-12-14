@@ -1,5 +1,5 @@
 /* ============================================================
-   app.js — Flash UI
+   app.js — shallowseek UI
    ============================================================ */
 
 import {
@@ -173,7 +173,7 @@ function cacheEls() {
     'app', 'sidebar', 'scrim', 'main', 'thread', 'convList', 'convTitle',
     'newChatBtn', 'newChatTop', 'menuBtn', 'sidebarClose', 'settingsBtn',
     'settingsDlg', 'settingsClose', 'settingsDone', 'setKey', 'setModel',
-    'setBase', 'setSystem', 'setFont', 'fontOut', 'themeSeg', 'setEnterSend',
+    'setBase', 'setSystem', 'setFont', 'fontOut', 'themeSeg', 'effortSeg', 'setEnterSend',
     'setThink', 'setWeb', 'toggleKey', 'searchInput', 'input', 'sendBtn',
     'micBtn', 'photoBtn', 'thinkChip', 'webChip', 'attachRow', 'composer',
     'scrollPill', 'topbar', 'offlineBar', 'toast', 'exportBtn', 'exportAllBtn',
@@ -620,7 +620,7 @@ async function exportAll() {
     }
     state.exportJson = text;
   }
-  const name = `flash-${new Date().toISOString().slice(0, 10)}.json`;
+  const name = `shallowseek-${new Date().toISOString().slice(0, 10)}.json`;
   const how = await saveText(name, text, 'application/json');
   if (how === 'canceled') return;
   toast(how === 'shared' ? '已分享' : '已导出全部对话');
@@ -630,7 +630,7 @@ async function buildBackup() {
   const bodies = await Promise.all(state.list.map((meta) => loadMessages(meta.id)));
   const rows = state.list.map((meta, i) => ({ ...meta, messages: bodies[i] }));
   return JSON.stringify({
-    app: 'flash',
+    app: 'shallowseek',
     exportedAt: new Date().toISOString(),
     conversations: rows,
   }, null, 2);
@@ -686,7 +686,7 @@ async function importBackup(text) {
   }
   const rows = payload && Array.isArray(payload.conversations) ? payload.conversations : null;
   if (!rows) {
-    toast('这不像是 Flash 的备份文件');
+    toast('这不像是 shallowseek 的备份文件');
     return;
   }
   const ok = await askConfirm({
@@ -731,7 +731,7 @@ async function importBackup(text) {
 function updateTitle() {
   const title = (state.conv && state.conv.title) || '新对话';
   el.convTitle.textContent = title;
-  document.title = title === '新对话' ? 'Flash' : `${title} · Flash`;
+  document.title = title === '新对话' ? 'shallowseek' : `${title} · shallowseek`;
 }
 
 function renderThread() {
@@ -759,7 +759,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <svg class="empty__mark"><use href="#i-spark"/></svg>
+    <img class="empty__mark" src="./icons/icon-192.png" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
@@ -1171,6 +1171,7 @@ async function runAssistant(targetConv) {
       messages: history,
       thinking: conv.thinking,
       web: conv.web,
+      effort: state.settings.effort,
       signal: state.abort.signal,
     })) {
       if (event.type === 'content') {
@@ -1509,6 +1510,9 @@ function fillSettingsForm() {
   $$('#themeSeg button').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.theme === (s.theme || 'dark')));
   });
+  $$('#effortSeg button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.effort === (s.effort || 'high')));
+  });
   refreshUsageHint();
 }
 
@@ -1530,6 +1534,8 @@ function readSettingsForm() {
     enterSend: el.setEnterSend.checked,
     think: el.setThink.checked,
     web: el.setWeb.checked,
+    effort: ($$('#effortSeg button[aria-pressed="true"]')[0] || {}).dataset?.effort
+      || state.settings.effort || 'high',
   };
 }
 
@@ -1789,6 +1795,13 @@ function bindEvents() {
       state.settings.theme = btn.dataset.theme;
       saveSettings(state.settings);
       applyTheme(state.settings);
+    });
+  });
+  $$('#effortSeg button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $$('#effortSeg button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      btn.setAttribute('aria-pressed', 'true');
+      persistSettings();
     });
   });
 

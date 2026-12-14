@@ -1,5 +1,5 @@
 /* ============================================================
-   Flash — a quiet iPad client for DeepSeek V4.1 Flash
+   shallowseek — a quiet iPad client for DeepSeek V4.1 Flash
    ============================================================ */
 
 :root {
@@ -156,7 +156,13 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   font-weight: 600;
   letter-spacing: .02em;
 }
-.wordmark__mark { width: 15px; height: 15px; color: var(--text); }
+.wordmark__mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+  display: block;
+}
 
 .sidebar__close { display: none; }
 
@@ -683,9 +689,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   animation: rise .5s var(--ease);
 }
 .empty__mark {
-  width: 34px; height: 34px;
-  color: var(--text);
-  opacity: .9;
+  width: 44px; height: 44px;
+  border-radius: 11px;
+  object-fit: cover;
+  display: block;
   margin-bottom: 18px;
 }
 .empty__title { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin: 0 0 8px; }

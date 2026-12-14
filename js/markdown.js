@@ -130,7 +130,7 @@ export function conversationToMarkdown(conv, messages) {
       }
       lines.push(m.content || '', '');
     } else {
-      lines.push('## Flash', '');
+      lines.push('## shallowseek', '');
       if (m.reasoning) {
         lines.push('<details><summary>思考过程</summary>', '', m.reasoning.trim(), '', '</details>', '');
       }

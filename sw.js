@@ -1,6 +1,6 @@
-/* Flash service worker — app shell only, API calls always go to the network. */
+/* shallowseek service worker — app shell only, API calls always go to the network. */
 
-const VERSION = 'flash-v3';
+const VERSION = 'shallowseek-v4';
 const SHELL = [
   './',
   './index.html',

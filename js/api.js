@@ -122,7 +122,7 @@ export function toApiMessages(messages, system, { web = false } = {}) {
  * Stream a chat completion.
  * Yields events: {type:'content'|'reasoning'|'annotations'|'usage'|'tool'|'finish'}
  */
-export async function* chatStream({ settings, messages, thinking, web, signal }) {
+export async function* chatStream({ settings, messages, thinking, web, effort = 'high', signal }) {
   if (!settings.apiKey) {
     throw new ApiError('还没有填写 API Key，点右上角齿轮去设置。', { status: 0 });
   }
@@ -134,6 +134,9 @@ export async function* chatStream({ settings, messages, thinking, web, signal })
     stream_options: { include_usage: true },
     thinking: { type: thinking ? 'enabled' : 'disabled' },
   };
+  if (thinking) {
+    payload.reasoning_effort = ['low', 'high', 'max'].includes(effort) ? effort : 'high';
+  }
   if (web) payload.tools = [{ type: 'deepseek_web_search' }];
 
   const url = normalizeBase(settings.baseUrl) + '/chat/completions';

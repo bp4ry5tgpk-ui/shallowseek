@@ -1,7 +1,7 @@
 {
-  "name": "Flash",
-  "short_name": "Flash",
-  "description": "A quiet client for DeepSeek V4.1 Flash.",
+  "name": "shallowseek",
+  "short_name": "shallowseek",
+  "description": "shallowseek — a quiet client for DeepSeek V4.1 Flash.",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./",

@@ -1,4 +1,4 @@
-# Flash
+# shallowseek
 
 一个只给自己用的、装进 iPad 的 DeepSeek V4.1 Flash 客户端。
 纯前端 PWA：不用 Mac、不用签名、不用服务器，密钥和对话都只存在你自己的设备上。
@@ -10,6 +10,7 @@
 - **直连官方 API**：浏览器直接请求 `api.deepseek.com`，中间没有任何服务器
 - **流式输出**：SSE 逐字返回，可随时停止
 - **深度思考**：开关控制，思考过程折叠展示
+- **思考强度**：低 / 高 / 最高，设置里切换（思考开启时生效）
 - **联网搜索**：调用内置 `deepseek_web_search`，回答末尾附引用来源
 - **图片输入**：拍照 / 相册，自动压缩到 1568px 再上传
 - **语音输入**：录完自动转成 16 kHz 单声道 WAV，调 `/v1/tools/asr` 转文字
@@ -22,7 +23,7 @@
 ## 快速预览（在本机）
 
 ```powershell
-cd D:\deepseek\flash-pwa
+cd D:\deepseek\shallowseek
 python -m http.server 8123
 ```
 
@@ -35,12 +36,12 @@ python -m http.server 8123
 
 ### 方式 A：GitHub Desktop（推荐，不用命令行）
 
-1. GitHub Desktop → **File → Add Local Repository** → 选 `D:\deepseek\flash-pwa`
-2. 点 **Publish repository**，名字填 `flash-pwa`，**取消勾选** `Keep this code private`（免费账号的 Pages 需要公开仓库）
+1. GitHub Desktop → **File → Add Local Repository** → 选 `D:\deepseek\shallowseek`
+2. 点 **Publish repository**，名字填 `shallowseek`，**取消勾选** `Keep this code private`（免费账号的 Pages 需要公开仓库）
 3. 打开仓库网页 → **Settings → Pages**
    - Source 选 `Deploy from a branch`
    - Branch 选 `main` / `(root)` → **Save**
-4. 等 1–2 分钟，地址是 `https://<你的 GitHub 用户名>.github.io/flash-pwa/`
+4. 等 1–2 分钟，地址是 `https://<你的 GitHub 用户名>.github.io/shallowseek/`
 
 > 仓库是公开的，但里面没有任何密钥：Key 是你在 iPad 上自己填的，只存在那台设备的浏览器里。
 > 别人打开链接只会看到一个空的聊天界面。
@@ -48,7 +49,7 @@ python -m http.server 8123
 ### 方式 B：命令行
 
 ```powershell
-git remote add origin https://github.com/<你的用户名>/flash-pwa.git
+git remote add origin https://github.com/<你的用户名>/shallowseek.git
 git push -u origin main
 ```
 
@@ -75,6 +76,7 @@ git push -u origin main
 | 麦克风 | 点一下开始录音，再点一下转文字（单次最长 115 秒） |
 | 消息下方 | 复制 / 重新生成（最后一条回答） / 编辑最后一条用户消息 |
 | 设置 → 高级 | 改模型名、接口地址、系统提示词 |
+| 设置 → 默认开关 | 思考强度（低 / 高 / 最高） |
 | 设置 → 数据 | 导出全部对话（JSON）、导入备份、清空对话 |
 
 小技巧：
@@ -111,6 +113,7 @@ git push -u origin main
 - 清空 Safari 网站数据 / 卸载主屏幕应用会删掉本机对话
 - 语音单次 ≤ 120 秒，长内容分段录
 - 只支持 `deepseek-flash` 的视觉输入；`deepseek-v4-pro` 不支持图片
+- 没有语音合成 / 朗读（TTS）功能
 - 在 GitHub Pages 之外的 `file://` 或 http 页面打开时，PWA 安装和离线缓存不生效
 - 模型名和接口地址可在设置里改，默认 `deepseek-flash` / `https://api.deepseek.com`
 - 需要 iPadOS 16.2 及以上（推荐 17/18）：`<dialog>` 需要 15.4+，`color-mix()` 需要 16.2+，更老的系统上部分样式会降级
@@ -118,7 +121,7 @@ git push -u origin main
 ## 文件结构
 
 ```
-flash-pwa/
+shallowseek/
 ├── index.html              页面骨架
 ├── app.css                 样式（暗色/浅色主题、响应式）
 ├── manifest.webmanifest    PWA manifest

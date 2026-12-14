@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   enterSend: false,
   think: false,
   web: false,
+  effort: 'high',
 };
 
 export function loadSettings() {
