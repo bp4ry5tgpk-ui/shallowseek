@@ -6,6 +6,7 @@ import {
   loadSettings, saveSettings, applyTheme, initStorage,
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
+  touchConversation, isMemoryMode,
 } from './store.js';
 import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js';
 import { chatStream, transcribe, toApiMessages, ApiError } from './api.js';
@@ -40,9 +41,14 @@ const state = {
   recorder: null,
   recTimer: 0,
   transcribing: false,
+  recStarting: false,
+  recConvId: '',
   menu: null,
   stick: true,
   openToken: 0,
+  listToken: 0,
+  memoryOnly: false,
+  exportJson: null,
   removedIds: new Set(),
   drafts: new Map(),
 };
@@ -59,6 +65,23 @@ const safeLS = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* ignore */ } },
 };
+
+const DRAFTS_KEY = 'flash.drafts';
+
+function isWebUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url);
+}
+
+function isInsecureBase(value) {
+  try {
+    const raw = /^https?:\/\//i.test(value || '') ? value : 'https://' + (value || '');
+    const u = new URL(raw);
+    if (u.protocol !== 'http:') return false;
+    return !['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
 
 function toast(message, ms = 2200) {
   el.toast.textContent = message;
@@ -155,6 +178,7 @@ function cacheEls() {
     'micBtn', 'photoBtn', 'thinkChip', 'webChip', 'attachRow', 'composer',
     'scrollPill', 'topbar', 'offlineBar', 'toast', 'exportBtn', 'exportAllBtn',
     'clearAllBtn', 'usageHint', 'saveNote', 'promptDlg', 'promptTitle',
+    'importAllBtn',
     'promptInput', 'confirmDlg', 'confirmTitle', 'confirmText', 'confirmOk',
     'recorder', 'recTime', 'recLabel', 'recCancel', 'recStop', 'composerHint',
     'sideMeta', 'composerWrap',
@@ -166,21 +190,44 @@ function cacheEls() {
   el.fileInput.multiple = true;
   el.fileInput.className = 'sr-only-input';
   document.body.append(el.fileInput);
+
+  el.backupInput = document.createElement('input');
+  el.backupInput.id = 'backupInput';
+  el.backupInput.type = 'file';
+  el.backupInput.accept = '.json,application/json';
+  el.backupInput.className = 'sr-only-input';
+  document.body.append(el.backupInput);
 }
 
 async function boot() {
+  if (!window.HTMLDialogElement || typeof window.HTMLDialogElement.prototype.showModal !== 'function') {
+    document.body.insertAdjacentHTML(
+      'afterbegin',
+      '<div style="position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0a0a0b;color:#ececef;font:15px -apple-system,sans-serif;padding:32px;text-align:center;line-height:1.7">这个应用需要 iPadOS 15.4 及以上版本（推荐 16.2+）。<br>请先升级系统再打开。</div>'
+    );
+    return;
+  }
   cacheEls();
   applyTheme(state.settings);
   bindEvents();
   fillSettingsForm();
   await initStorage();
-  state.list = await listConversations();
-  renderSidebar();
+  state.memoryOnly = isMemoryMode();
+  loadDrafts();
+  await refreshList();
 
   const lastId = safeLS.get('flash.last');
   const target = state.list.find((c) => c.id === lastId) || state.list[0];
-  if (target) await openConversation(target.id, { silent: true });
-  else startNewChat({ focus: false });
+  if (target) {
+    try {
+      await openConversation(target.id, { silent: true });
+    } catch (err) {
+      console.warn(err);
+      startNewChat({ focus: false });
+    }
+  } else {
+    startNewChat({ focus: false, restoreDraft: true });
+  }
 
   registerServiceWorker();
   updateOffline();
@@ -262,6 +309,7 @@ function convItemEl(meta) {
     if (mqNarrow.matches) closeSidebar();
   });
   item.addEventListener('keydown', (event) => {
+    if (event.target !== item) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openConversation(meta.id);
@@ -295,9 +343,14 @@ function openConvMenu(meta, anchor) {
     if (!btn) return;
     closeConvMenu();
     const act = btn.dataset.act;
-    if (act === 'rename') await renameConversation(meta);
-    if (act === 'export') await exportConversation(meta.id);
-    if (act === 'delete') await removeConversation(meta);
+    try {
+      if (act === 'rename') await renameConversation(meta);
+      if (act === 'export') await exportConversation(meta.id);
+      if (act === 'delete') await removeConversation(meta);
+    } catch (err) {
+      console.warn(err);
+      toast('操作失败，请重试');
+    }
   });
 
   setTimeout(() => {
@@ -319,16 +372,51 @@ function closeConvMenu() {
 
 /* ------------------------------------------------------------ conversations */
 
-function saveDraft() {
-  if (!state.conv) return;
-  const value = el.input.value;
-  if (value) state.drafts.set(state.conv.id, value);
-  else state.drafts.delete(state.conv.id);
+function draftKey(conv) {
+  if (!conv) return '__new__';
+  return state.list.some((c) => c.id === conv.id) ? conv.id : '__new__';
 }
 
-function startNewChat({ focus = true } = {}) {
+function loadDrafts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) || '{}');
+    if (raw && typeof raw === 'object') {
+      for (const [k, v] of Object.entries(raw)) {
+        if (typeof v === 'string' && v) state.drafts.set(k, v);
+      }
+    }
+  } catch { /* ignore */ }
+}
+
+function saveDrafts() {
+  try {
+    const obj = {};
+    for (const [k, v] of state.drafts) if (v) obj[k] = v;
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(obj));
+  } catch { /* ignore */ }
+}
+
+function setDraft(key, value) {
+  if (value) state.drafts.set(key, value);
+  else state.drafts.delete(key);
+  clearTimeout(setDraft.timer);
+  setDraft.timer = setTimeout(saveDrafts, 400);
+}
+
+function saveDraft() {
+  if (!state.conv) return;
+  const key = draftKey(state.conv);
+  const value = el.input.value;
+  if (value) state.drafts.set(key, value);
+  else state.drafts.delete(key);
+  saveDrafts();
+}
+
+function startNewChat({ focus = true, restoreDraft = false } = {}) {
   if (state.streaming) stopStreaming();
+  if (state.recorder) stopRecording(false);
   saveDraft();
+  if (!restoreDraft) state.drafts.delete('__new__');
   state.openToken += 1;
   state.conv = {
     id: uid(),
@@ -344,7 +432,7 @@ function startNewChat({ focus = true } = {}) {
   state.attachments = [];
   state.live = null;
   state.stick = true;
-  el.input.value = '';
+  el.input.value = restoreDraft ? (state.drafts.get('__new__') || '') : '';
   renderAttachments();
   syncChips();
   renderThread();
@@ -360,12 +448,20 @@ function startNewChat({ focus = true } = {}) {
 async function openConversation(id, { silent = false } = {}) {
   if (state.conv && state.conv.id === id && !silent) return;
   if (state.streaming) stopStreaming();
+  if (state.recorder) stopRecording(false);
 
   const meta = state.list.find((c) => c.id === id);
   if (!meta) return;
   saveDraft();
   const token = ++state.openToken;
-  const messages = await loadMessages(id);
+  let messages;
+  try {
+    messages = sanitizeLoadedMessages(await loadMessages(id));
+  } catch (err) {
+    console.warn(err);
+    toast('打开这个对话失败了');
+    return;
+  }
   if (token !== state.openToken) return;
   state.conv = {
     id: meta.id,
@@ -392,6 +488,35 @@ async function openConversation(id, { silent = false } = {}) {
   renderSidebar();
 }
 
+function sanitizeLoadedMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  for (const m of messages) {
+    if (!m || typeof m !== 'object') continue;
+    if (m.streaming) {
+      delete m.streaming;
+      if (m.role === 'assistant') {
+        if (!m.content && !m.reasoning) m.error = m.error || '上次回答被中断';
+        else m.stopped = true;
+      }
+    }
+  }
+  return messages;
+}
+
+async function refreshList() {
+  const token = ++state.listToken;
+  let rows;
+  try {
+    rows = await listConversations();
+  } catch (err) {
+    console.warn(err);
+    return;
+  }
+  if (token !== state.listToken) return;
+  state.list = rows;
+  renderSidebar();
+}
+
 async function persist(target) {
   const conv = target || state.conv;
   if (!conv || !conv.messages.length) return;
@@ -414,8 +539,8 @@ async function persist(target) {
     toast('本地保存失败，可能是存储空间满了');
     return;
   }
-  state.list = await listConversations();
-  renderSidebar();
+  await refreshList();
+  state.exportJson = null;
   if (state.conv && state.conv.id === conv.id) safeLS.set('flash.last', conv.id);
 }
 
@@ -428,11 +553,17 @@ async function renameConversation(meta) {
   if (name == null) return;
   const clean = name.trim() || '新对话';
   if (state.conv && state.conv.id === meta.id) state.conv.title = clean;
-  const messages =
-    state.conv && state.conv.id === meta.id ? state.conv.messages : await loadMessages(meta.id);
-  await saveConversation({ ...meta, title: clean, updatedAt: Date.now() }, messages);
-  state.list = await listConversations();
-  renderSidebar();
+  try {
+    const messages =
+      state.conv && state.conv.id === meta.id ? state.conv.messages : await loadMessages(meta.id);
+    await saveConversation({ ...meta, title: clean, updatedAt: Date.now() }, messages);
+  } catch (err) {
+    console.warn(err);
+    toast('重命名失败');
+    return;
+  }
+  await refreshList();
+  state.exportJson = null;
   updateTitle();
 }
 
@@ -445,9 +576,11 @@ async function removeConversation(meta) {
   if (!ok) return;
   state.removedIds.add(meta.id);
   state.drafts.delete(meta.id);
+  saveDrafts();
+  if (state.recorder && state.conv && state.conv.id === meta.id) stopRecording(false);
   await deleteConversation(meta.id);
-  state.list = await listConversations();
-  renderSidebar();
+  await refreshList();
+  state.exportJson = null;
   if (state.conv && state.conv.id === meta.id) {
     if (state.list.length) await openConversation(state.list[0].id, { silent: true });
     else startNewChat();
@@ -457,7 +590,14 @@ async function removeConversation(meta) {
 async function exportConversation(id) {
   const meta = state.list.find((c) => c.id === id);
   if (!meta) return;
-  const messages = state.conv && state.conv.id === id ? state.conv.messages : await loadMessages(id);
+  let messages;
+  try {
+    messages = state.conv && state.conv.id === id ? state.conv.messages : await loadMessages(id);
+  } catch (err) {
+    console.warn(err);
+    toast('读取对话失败');
+    return;
+  }
   const md = conversationToMarkdown(meta, messages);
   const how = await saveText(`${safeName(meta.title)}.md`, md, 'text/markdown');
   if (how === 'canceled') return;
@@ -469,19 +609,121 @@ function safeName(name) {
 }
 
 async function exportAll() {
-  const rows = [];
-  for (const meta of state.list) {
-    rows.push({ ...meta, messages: await loadMessages(meta.id) });
+  let text = state.exportJson;
+  if (!text) {
+    try {
+      text = await buildBackup();
+    } catch (err) {
+      console.warn(err);
+      toast('读取对话失败');
+      return;
+    }
+    state.exportJson = text;
   }
-  const payload = {
+  const name = `flash-${new Date().toISOString().slice(0, 10)}.json`;
+  const how = await saveText(name, text, 'application/json');
+  if (how === 'canceled') return;
+  toast(how === 'shared' ? '已分享' : '已导出全部对话');
+}
+
+async function buildBackup() {
+  const bodies = await Promise.all(state.list.map((meta) => loadMessages(meta.id)));
+  const rows = state.list.map((meta, i) => ({ ...meta, messages: bodies[i] }));
+  return JSON.stringify({
     app: 'flash',
     exportedAt: new Date().toISOString(),
     conversations: rows,
+  }, null, 2);
+}
+
+async function prepareExport() {
+  state.exportJson = null;
+  try {
+    state.exportJson = await buildBackup();
+  } catch { /* exportAll will retry */ }
+}
+
+function isValidMessage(m) {
+  return !!m && typeof m === 'object'
+    && (m.role === 'user' || m.role === 'assistant')
+    && typeof m.content === 'string';
+}
+
+function normalizeMessage(m) {
+  const out = {
+    id: typeof m.id === 'string' && m.id ? m.id : uid(),
+    role: m.role,
+    content: m.content,
+    createdAt: Number(m.createdAt) || Date.now(),
   };
-  const name = `flash-${new Date().toISOString().slice(0, 10)}.json`;
-  const how = await saveText(name, JSON.stringify(payload, null, 2), 'application/json');
-  if (how === 'canceled') return;
-  toast(how === 'shared' ? '已分享' : '已导出全部对话');
+  if (Array.isArray(m.images)) {
+    const images = m.images.filter((x) => typeof x === 'string' && /^data:image\//i.test(x));
+    if (images.length) out.images = images;
+  }
+  if (typeof m.reasoning === 'string') out.reasoning = m.reasoning;
+  if (typeof m.error === 'string') out.error = m.error;
+  if (m.stopped) out.stopped = true;
+  if (typeof m.finishReason === 'string') out.finishReason = m.finishReason;
+  if (m.usage && typeof m.usage === 'object') out.usage = m.usage;
+  if (Array.isArray(m.citations)) {
+    out.citations = m.citations
+      .filter((c) => c && typeof c.url === 'string')
+      .map((c) => ({ url: c.url, title: typeof c.title === 'string' ? c.title : c.url }));
+  }
+  if (Array.isArray(m.serverToolCalls)) out.serverToolCalls = m.serverToolCalls;
+  if (typeof m.reasoningTokens === 'number') out.reasoningTokens = m.reasoningTokens;
+  if (m.searchCount && typeof m.searchCount === 'object') out.searchCount = m.searchCount;
+  return out;
+}
+
+async function importBackup(text) {
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    toast('这不是有效的 JSON 文件');
+    return;
+  }
+  const rows = payload && Array.isArray(payload.conversations) ? payload.conversations : null;
+  if (!rows) {
+    toast('这不像是 Flash 的备份文件');
+    return;
+  }
+  const ok = await askConfirm({
+    title: '导入备份',
+    text: `将导入 ${rows.length} 个对话；同 ID 的对话会被覆盖。`,
+    okLabel: '导入',
+  });
+  if (!ok) return;
+
+  let imported = 0;
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const id = typeof row.id === 'string' && row.id ? row.id : uid();
+    const messages = Array.isArray(row.messages)
+      ? row.messages.filter(isValidMessage).map(normalizeMessage)
+      : [];
+    if (!messages.length) continue;
+    const meta = {
+      id,
+      title: String(row.title || '导入的对话'),
+      createdAt: Number(row.createdAt) || Date.now(),
+      updatedAt: Number(row.updatedAt) || Date.now(),
+      model: typeof row.model === 'string' && row.model ? row.model : state.settings.model,
+      system: typeof row.system === 'string' ? row.system : '',
+      thinking: !!row.thinking,
+      web: !!row.web,
+    };
+    try {
+      await saveConversation(meta, messages);
+      imported += 1;
+    } catch (err) {
+      console.warn(err);
+    }
+  }
+  await refreshList();
+  state.exportJson = null;
+  toast(`已导入 ${imported} 个对话`);
 }
 
 /* ------------------------------------------------------------ thread */
@@ -574,7 +816,10 @@ function messageEl(msg) {
   }
   article.append(body);
 
-  if (msg.citations && msg.citations.length) article.append(citationsEl(msg.citations));
+  if (msg.citations && msg.citations.length) {
+    const cites = citationsEl(msg.citations);
+    if (cites) article.append(cites);
+  }
   if (msg.error) article.append(errorEl(msg));
 
   const actions = actionsEl(msg);
@@ -615,6 +860,7 @@ function citationsEl(list) {
   const wrap = document.createElement('div');
   wrap.className = 'cites';
   for (const c of list) {
+    if (!isWebUrl(c.url)) continue;
     const a = document.createElement('a');
     a.href = c.url;
     a.target = '_blank';
@@ -624,7 +870,7 @@ function citationsEl(list) {
     a.querySelector('span').textContent = c.title || c.url;
     wrap.append(a);
   }
-  return wrap;
+  return wrap.children.length ? wrap : null;
 }
 
 function errorEl(msg) {
@@ -698,6 +944,7 @@ function metaEl(msg) {
   else if (msg.finishReason === 'content_filter') bits.push('被安全策略拦截');
   else if (msg.finishReason === 'insufficient_system_resource') bits.push('服务资源不足');
   else if (msg.finishReason === 'aborted') bits.push('服务端中止');
+  else if (msg.finishReason === 'tool_calls') bits.push('工具调用');
   if (!bits.length) return null;
   const meta = document.createElement('div');
   meta.className = 'msg__meta';
@@ -866,7 +1113,8 @@ async function send() {
   }
 
   el.input.value = '';
-  state.drafts.delete(conv.id);
+  state.drafts.delete(draftKey(conv));
+  saveDrafts();
   state.attachments = [];
   renderAttachments();
   autoGrow();
@@ -875,7 +1123,7 @@ async function send() {
 
   renderThread();
   await persist();
-  runAssistant().catch((err) => console.error(err));
+  runAssistant(conv).catch((err) => console.error(err));
 }
 
 function titleFrom(text, imageCount) {
@@ -884,9 +1132,9 @@ function titleFrom(text, imageCount) {
   return imageCount ? '图片对话' : '新对话';
 }
 
-async function runAssistant() {
-  if (!state.conv || state.streaming) return;
-  const conv = state.conv;
+async function runAssistant(targetConv) {
+  const conv = targetConv || state.conv;
+  if (!conv || state.streaming) return;
 
   // Drop a trailing error so a retry starts clean.
   const tail = conv.messages[conv.messages.length - 1];
@@ -906,12 +1154,14 @@ async function runAssistant() {
 
   state.streaming = true;
   state.abort = new AbortController();
-  state.stick = true;
   updateSendState();
-  renderThread();
-  mountLive(assistant);
+  if (state.conv && state.conv.id === conv.id) {
+    state.stick = true;
+    renderThread();
+    mountLive(assistant);
+  }
 
-  const history = toApiMessages(conv.messages.slice(0, -1), conv.system);
+  const history = toApiMessages(conv.messages.slice(0, -1), conv.system, { web: !!conv.web });
   let ttft = 0;
   const startedAt = Date.now();
 
@@ -974,14 +1224,13 @@ async function runAssistant() {
     delete assistant.toolPhase;
     state.abort = null;
     if (state.live && state.live.msg === assistant) finishLive();
+    if (assistant.stopped && !assistant.content && !assistant.reasoning && !assistant.error) {
+      const idx = conv.messages.lastIndexOf(assistant);
+      if (idx >= 0 && idx === conv.messages.length - 1) conv.messages.pop();
+    }
     updateSendState();
     if (state.conv && state.conv.id === conv.id) renderThread();
     await persist(conv);
-    if (assistant.stopped && !assistant.content && !assistant.reasoning && !assistant.error) {
-      conv.messages.pop();
-      if (state.conv && state.conv.id === conv.id) renderThread();
-      await persist(conv);
-    }
   }
 }
 
@@ -1013,7 +1262,7 @@ function retryLast() {
   while (messages.length && messages[messages.length - 1].role === 'assistant') messages.pop();
   if (!messages.length) return;
   renderThread();
-  runAssistant().catch((err) => console.error(err));
+  runAssistant(state.conv).catch((err) => console.error(err));
 }
 
 function editLastUser(msg) {
@@ -1027,6 +1276,8 @@ function editLastUser(msg) {
     const id = state.conv.id;
     state.conv.title = '新对话';
     state.list = state.list.filter((c) => c.id !== id);
+    state.drafts.delete(id);
+    saveDrafts();
     renderSidebar();
     renderThread();
     updateTitle();
@@ -1130,20 +1381,29 @@ async function toggleRecording() {
     await stopRecording(true);
     return;
   }
+  if (state.recStarting) return;
   if (!state.settings.apiKey) {
     toast('先填一下 API Key');
     openSettings({ firstRun: true });
     return;
   }
   const recorder = new VoiceRecorder();
+  state.recStarting = true;
+  el.micBtn.disabled = true;
+  let started = false;
   try {
     await recorder.start();
+    started = true;
   } catch (err) {
     console.warn(err);
     toast('打不开麦克风，检查一下权限');
-    return;
+  } finally {
+    state.recStarting = false;
+    el.micBtn.disabled = false;
   }
+  if (!started) return;
   state.recorder = recorder;
+  state.recConvId = state.conv ? state.conv.id : '';
   el.recorder.hidden = false;
   el.recLabel.textContent = '正在录音';
   el.recTime.textContent = '0:00';
@@ -1194,8 +1454,21 @@ async function stopRecording(transcribeIt) {
     el.recorder.hidden = true;
     el.recCancel.hidden = false;
     el.recStop.hidden = false;
-    if (text) insertAtCursor(text);
-    else toast('没听清，再说一次');
+    if (text) {
+      if (state.conv && state.conv.id === state.recConvId) {
+        insertAtCursor(text);
+      } else if (state.recConvId) {
+        const key = state.list.some((c) => c.id === state.recConvId) ? state.recConvId : '__new__';
+        const prev = state.drafts.get(key) || '';
+        state.drafts.set(key, prev ? prev + ' ' + text : text);
+        saveDrafts();
+        toast('转写结果已放进原对话的草稿');
+      } else {
+        insertAtCursor(text);
+      }
+    } else {
+      toast('没听清，再说一次');
+    }
   } catch (err) {
     state.transcribing = false;
     el.recorder.hidden = true;
@@ -1262,20 +1535,24 @@ function readSettingsForm() {
 
 function persistSettings({ quiet = true } = {}) {
   state.settings = readSettingsForm();
-  saveSettings(state.settings);
+  const saved = saveSettings(state.settings);
   applyTheme(state.settings);
   if (state.conv && state.conv.messages.length === 0) {
     state.conv.model = state.settings.model;
     state.conv.system = state.settings.system;
   }
   if (!state.conv && !quiet) syncChips();
-  el.saveNote.textContent = '已保存';
+  let note = '已保存';
+  if (!saved) note = '保存失败：浏览器禁止了本地存储';
+  else if (isInsecureBase(state.settings.baseUrl)) note = '注意：http 地址会明文传输 Key';
+  el.saveNote.textContent = note;
   clearTimeout(persistSettings.timer);
-  persistSettings.timer = setTimeout(() => { el.saveNote.textContent = ''; }, 1600);
+  persistSettings.timer = setTimeout(() => { el.saveNote.textContent = ''; }, 2600);
 }
 
 function openSettings({ firstRun = false } = {}) {
   fillSettingsForm();
+  prepareExport();
   if (firstRun) el.saveNote.textContent = '把 API Key 填进来就能用了';
   else el.saveNote.textContent = '';
   if (!el.settingsDlg.open) el.settingsDlg.showModal();
@@ -1352,6 +1629,12 @@ function updateScrollPill() {
 }
 
 function updateOffline() {
+  if (state.memoryOnly) {
+    el.offlineBar.textContent = '浏览器禁止了本地存储，关闭页面后对话会丢失';
+    el.offlineBar.hidden = false;
+    return;
+  }
+  el.offlineBar.textContent = '当前离线，消息发送会失败';
   el.offlineBar.hidden = navigator.onLine !== false;
 }
 
@@ -1395,6 +1678,7 @@ function bindEvents() {
   });
 
   el.input.addEventListener('input', () => {
+    if (state.conv) setDraft(draftKey(state.conv), el.input.value);
     autoGrow();
     updateSendState();
   });
@@ -1419,17 +1703,18 @@ function bindEvents() {
     else send();
   });
 
-  el.thinkChip.addEventListener('click', () => {
+  const toggleFlag = (key) => {
     if (!state.conv) return;
-    state.conv.thinking = !state.conv.thinking;
+    state.conv[key] = !state.conv[key];
     syncChips();
-  });
-
-  el.webChip.addEventListener('click', () => {
-    if (!state.conv) return;
-    state.conv.web = !state.conv.web;
-    syncChips();
-  });
+    const meta = state.list.find((c) => c.id === state.conv.id);
+    if (meta) {
+      meta[key] = state.conv[key];
+      touchConversation(state.conv.id, { [key]: state.conv[key] }).catch((err) => console.warn(err));
+    }
+  };
+  el.thinkChip.addEventListener('click', () => toggleFlag('thinking'));
+  el.webChip.addEventListener('click', () => toggleFlag('web'));
 
   el.photoBtn.addEventListener('click', () => el.fileInput.click());
   el.fileInput.addEventListener('change', async () => {
@@ -1445,7 +1730,18 @@ function bindEvents() {
   el.convTitle.addEventListener('click', async () => {
     if (!state.conv) return;
     const meta = state.list.find((c) => c.id === state.conv.id);
-    if (meta) await renameConversation(meta);
+    if (meta) {
+      await renameConversation(meta);
+      return;
+    }
+    const name = await askPrompt({
+      title: '重命名',
+      value: state.conv.title || '',
+      placeholder: '对话名称',
+    });
+    if (name == null) return;
+    state.conv.title = name.trim() || '新对话';
+    updateTitle();
   });
 
   el.exportBtn.addEventListener('click', () => {
@@ -1463,7 +1759,7 @@ function bindEvents() {
   el.settingsDlg.addEventListener('close', () => {
     state.settings = readSettingsForm();
     applyTheme(state.settings);
-    saveSettings(state.settings);
+    if (!saveSettings(state.settings)) toast('设置保存失败：浏览器禁止了本地存储');
   });
 
   // live-save settings
@@ -1498,7 +1794,8 @@ function bindEvents() {
 
   // Enter inside a settings field should not close the dialog
   el.settingsDlg.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA') {
+    const tag = event.target.tagName;
+    if (event.key === 'Enter' && (tag === 'INPUT' || tag === 'SELECT')) {
       event.preventDefault();
       event.target.blur();
     }
@@ -1511,6 +1808,18 @@ function bindEvents() {
   });
 
   el.exportAllBtn.addEventListener('click', exportAll);
+  el.importAllBtn.addEventListener('click', () => el.backupInput.click());
+  el.backupInput.addEventListener('change', async () => {
+    const file = el.backupInput.files && el.backupInput.files[0];
+    el.backupInput.value = '';
+    if (!file) return;
+    try {
+      await importBackup(await file.text());
+    } catch (err) {
+      console.warn(err);
+      toast('导入失败，文件可能已损坏');
+    }
+  });
   el.clearAllBtn.addEventListener('click', async () => {
     const ok = await askConfirm({
       title: '清空所有对话',
@@ -1521,7 +1830,9 @@ function bindEvents() {
     for (const c of state.list) state.removedIds.add(c.id);
     if (state.conv) state.removedIds.add(state.conv.id);
     state.drafts.clear();
+    saveDrafts();
     await clearAllConversations();
+    state.exportJson = null;
     state.list = [];
     renderSidebar();
     startNewChat();
@@ -1587,12 +1898,16 @@ function bindEvents() {
 
   // persist whatever is in flight when the app is backgrounded
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && state.conv && !state.streaming) {
-      persist();
+    if (document.visibilityState === 'hidden') {
+      saveDraft();
+      saveDrafts();
+      if (state.conv && !state.streaming) persist();
     }
   });
 
   window.addEventListener('beforeunload', () => {
+    saveDraft();
+    saveDrafts();
     if (state.conv && state.conv.messages.length && !state.removedIds.has(state.conv.id)) {
       // best effort; IndexedDB writes may not finish
       saveConversation(

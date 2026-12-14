@@ -114,27 +114,38 @@ export class VoiceRecorder {
 
     if (ctx.state === 'suspended') await ctx.resume();
 
-    const source = ctx.createMediaStreamSource(stream);
-    const processor = ctx.createScriptProcessor(4096, 1, 1);
-    const sink = ctx.createGain();
-    sink.gain.value = 0;
+    let source;
+    let processor;
+    let sink;
+    try {
+      if (ctx.state === 'suspended') await ctx.resume();
+      source = ctx.createMediaStreamSource(stream);
+      processor = ctx.createScriptProcessor(4096, 1, 1);
+      sink = ctx.createGain();
+      sink.gain.value = 0;
 
-    this.chunks = [];
-    this.frames = 0;
-    this.sampleRate = ctx.sampleRate;
-    this.startedAt = Date.now();
-    this.recording = true;
+      this.chunks = [];
+      this.frames = 0;
+      this.sampleRate = ctx.sampleRate;
+      this.startedAt = Date.now();
+      this.recording = true;
 
-    processor.onaudioprocess = (event) => {
-      if (!this.recording) return;
-      const data = event.inputBuffer.getChannelData(0);
-      this.chunks.push(new Float32Array(data));
-      this.frames += data.length;
-    };
+      processor.onaudioprocess = (event) => {
+        if (!this.recording) return;
+        const data = event.inputBuffer.getChannelData(0);
+        this.chunks.push(new Float32Array(data));
+        this.frames += data.length;
+      };
 
-    source.connect(processor);
-    processor.connect(sink);
-    sink.connect(ctx.destination);
+      source.connect(processor);
+      processor.connect(sink);
+      sink.connect(ctx.destination);
+    } catch (err) {
+      this.recording = false;
+      try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      try { await ctx.close(); } catch { /* ignore */ }
+      throw err;
+    }
 
     this.ctx = ctx;
     this.stream = stream;

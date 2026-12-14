@@ -137,7 +137,14 @@ export function conversationToMarkdown(conv, messages) {
       lines.push(m.content || '', '');
       if (m.citations && m.citations.length) {
         lines.push('**参考**', '');
-        m.citations.forEach((c, i) => lines.push(`${i + 1}. [${c.title || c.url}](${c.url})`));
+        m.citations.forEach((c, i) => {
+          const safe = /^https?:\/\//i.test(c.url || '');
+          lines.push(
+            safe
+              ? `${i + 1}. [${c.title || c.url}](${c.url})`
+              : `${i + 1}. ${c.title || c.url || ''}`
+          );
+        });
         lines.push('');
       }
     }

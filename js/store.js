@@ -30,9 +30,11 @@ export function loadSettings() {
 export function saveSettings(settings) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    return true;
   } catch (err) {
     // Quota or private mode: the app still works for this session.
     console.warn('settings not persisted', err);
+    return false;
   }
 }
 
@@ -45,6 +47,8 @@ export function applyTheme(settings) {
   document.documentElement.style.setProperty('--reading-size', settings.fontSize + 'px');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', wantsDark ? '#0a0a0b' : '#fbfbfa');
+  const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (statusMeta) statusMeta.setAttribute('content', wantsDark ? 'black-translucent' : 'default');
 }
 
 /* ------------------------------------------------------------ storage */
@@ -52,6 +56,10 @@ export function applyTheme(settings) {
 let dbPromise = null;
 let memoryMode = false;
 const memory = { meta: new Map(), bodies: new Map() };
+
+export function isMemoryMode() {
+  return memoryMode;
+}
 
 function openDB() {
   if (dbPromise) return dbPromise;

@@ -78,8 +78,12 @@ async function readError(res) {
   return friendlyError(res.status, payload);
 }
 
-/** Convert app messages into the API message array. */
-export function toApiMessages(messages, system) {
+/**
+ * Convert app messages into the API message array.
+ * `web` matters: with tools enabled the API expects `reasoning_content` on
+ * every historical assistant turn (empty string when thinking was off).
+ */
+export function toApiMessages(messages, system, { web = false } = {}) {
   const out = [];
   if (system && system.trim()) out.push({ role: 'system', content: system.trim() });
 
@@ -102,7 +106,8 @@ export function toApiMessages(messages, system) {
       if (!text && !m.reasoning) continue;
       const entry = { role: 'assistant', content: text };
       // Required when `tools` is present; harmless otherwise.
-      if (m.reasoning) entry.reasoning_content = m.reasoning;
+      if (web) entry.reasoning_content = m.reasoning || '';
+      else if (m.reasoning) entry.reasoning_content = m.reasoning;
       // Web-search steps + page signatures, so earlier pages stay in context.
       if (m.serverToolCalls && m.serverToolCalls.length) {
         entry.server_tool_calls = m.serverToolCalls;

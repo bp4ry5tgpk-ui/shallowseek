@@ -1,6 +1,6 @@
 /* Flash service worker — app shell only, API calls always go to the network. */
 
-const VERSION = 'flash-v2';
+const VERSION = 'flash-v3';
 const SHELL = [
   './',
   './index.html',
@@ -44,8 +44,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(VERSION).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(VERSION).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+          }
           return response;
         })
         .catch(() => caches.match('./index.html').then((hit) => hit || Response.error()))
