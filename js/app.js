@@ -469,7 +469,7 @@ async function openConversation(id, { silent = false } = {}) {
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
     model: meta.model || state.settings.model,
-    system: meta.system != null ? meta.system : state.settings.system,
+    system: meta.system ? meta.system : state.settings.system,
     thinking: meta.thinking != null ? meta.thinking : !!state.settings.think,
     web: meta.web != null ? meta.web : !!state.settings.web,
     messages,

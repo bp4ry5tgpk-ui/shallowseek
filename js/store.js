@@ -2,6 +2,8 @@
    store.js — settings (localStorage) + conversations (IndexedDB)
    ============================================================ */
 
+import { DEFAULT_PERSONA } from './persona.js';
+
 const SETTINGS_KEY = 'flash.settings';
 const DB_NAME = 'flash';
 const DB_VERSION = 1;
@@ -10,7 +12,8 @@ export const DEFAULT_SETTINGS = {
   apiKey: '',
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-flash',
-  system: '',
+  system: DEFAULT_PERSONA,
+  personaSeeded: true,
   theme: 'dark',
   fontSize: 17,
   enterSend: false,
@@ -21,10 +24,17 @@ export const DEFAULT_SETTINGS = {
 
 export function loadSettings() {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    return { ...DEFAULT_SETTINGS, ...raw };
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+    const merged = { ...DEFAULT_SETTINGS, ...raw };
+    if (!raw.personaSeeded) {
+      if (!merged.system || !String(merged.system).trim()) {
+        merged.system = DEFAULT_PERSONA;
+      }
+      merged.personaSeeded = true;
+    }
+    return merged;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, personaSeeded: true };
   }
 }
 
