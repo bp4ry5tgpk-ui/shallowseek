@@ -7,12 +7,12 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js?v=6';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=6';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=6';
-import { VoiceRecorder } from './asr.js?v=6';
+} from './store.js?v=7';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=7';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=7';
+import { VoiceRecorder } from './asr.js?v=7';
 
-const APP_VERSION = 'v6';
+const APP_VERSION = 'v7';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -761,7 +761,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png?v=6" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=7" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
@@ -1163,7 +1163,7 @@ async function runAssistant(targetConv) {
     mountLive(assistant);
   }
 
-  const history = toApiMessages(conv.messages.slice(0, -1), conv.system, { web: !!conv.web });
+  const history = toApiMessages(conv.messages.slice(0, -1), conv.system, { web: !!conv.web, time: true });
   let ttft = 0;
   const startedAt = Date.now();
 

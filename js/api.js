@@ -78,19 +78,59 @@ async function readError(res) {
   return friendlyError(res.status, payload);
 }
 
+const TIME_RULE = '\n\n【系统注】用户消息末尾的「[发送时间：…]」是设备提供的真实时间；你可以据此理解现在是几点、什么时段、和上一条消息隔了多久。需要时自然使用，不要主动报时，也不要向对方提及这个标注。';
+
+function gapText(ms) {
+  if (ms < 60e3) return '不到 1 分钟';
+  const m = Math.round(ms / 60e3);
+  if (m < 60) return `${m} 分钟`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h < 24) return rem ? `${h} 小时 ${rem} 分钟` : `${h} 小时`;
+  const d = Math.floor(h / 24);
+  const rh = h % 24;
+  if (d < 30) return rh ? `${d} 天 ${rh} 小时` : `${d} 天`;
+  return `${d} 天`;
+}
+
+function timeTag(ts, gap = 0) {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  const week = '日一二三四五六'[d.getDay()];
+  const off = -d.getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  const tz = `UTC${sign}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
+  let out = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 星期${week} ${pad(d.getHours())}:${pad(d.getMinutes())}（${tz}）`;
+  if (gap > 0) out += `，距上一条消息 ${gapText(gap)}`;
+  return out;
+}
+
 /**
  * Convert app messages into the API message array.
  * `web` matters: with tools enabled the API expects `reasoning_content` on
  * every historical assistant turn (empty string when thinking was off).
+ * `time` tags each user message with its send time so the model can see the
+ * clock without altering anything stored or displayed.
  */
-export function toApiMessages(messages, system, { web = false } = {}) {
+export function toApiMessages(messages, system, { web = false, time = false } = {}) {
   const out = [];
-  if (system && system.trim()) out.push({ role: 'system', content: system.trim() });
+  if (system && system.trim()) {
+    out.push({ role: 'system', content: system.trim() + (time ? TIME_RULE : '') });
+  } else if (time) {
+    out.push({ role: 'system', content: TIME_RULE.trim() });
+  }
 
+  let prevAt = 0;
   for (const m of messages) {
     if (!m || m.error) continue;
+    const before = out.length;
     if (m.role === 'user') {
-      const text = m.content || '';
+      let text = m.content || '';
+      if (time && m.createdAt) {
+        const tag = timeTag(m.createdAt, prevAt ? m.createdAt - prevAt : 0);
+        if (tag) text += `\n\n[发送时间：${tag}]`;
+      }
       if (m.images && m.images.length) {
         const parts = [];
         if (text) parts.push({ type: 'text', text });
@@ -114,6 +154,7 @@ export function toApiMessages(messages, system, { web = false } = {}) {
       }
       out.push(entry);
     }
+    if (out.length > before && m.createdAt) prevAt = m.createdAt;
   }
   return out;
 }
