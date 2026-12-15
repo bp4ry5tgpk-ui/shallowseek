@@ -2,7 +2,7 @@
    store.js — settings (localStorage) + conversations (IndexedDB)
    ============================================================ */
 
-import { DEFAULT_PERSONA } from './persona.js?v=8';
+import { DEFAULT_PERSONA } from './persona.js?v=9';
 
 const SETTINGS_KEY = 'flash.settings';
 const DB_NAME = 'flash';

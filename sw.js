@@ -1,7 +1,7 @@
 /* shallowseek service worker — app shell only, API calls always go to the network. */
 
-const VERSION = 'shallowseek-v8';
-const V = '?v=8';
+const VERSION = 'shallowseek-v9';
+const V = '?v=9';
 const SHELL = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const SHELL = [
   './js/markdown.js' + V,
   './js/store.js' + V,
   './js/persona.js' + V,
+  './js/style.js' + V,
   './vendor/marked.min.js',
   './vendor/prism.min.js',
   './vendor/prism-langs.min.js',

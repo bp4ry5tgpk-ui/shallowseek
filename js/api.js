@@ -3,6 +3,8 @@
    Contract verified against api-docs.deepseek.com (2026-12).
    ============================================================ */
 
+import { CHAT_STYLE } from './style.js?v=9';
+
 const DEFAULT_BASE = 'https://api.deepseek.com';
 
 export class ApiError extends Error {
@@ -115,11 +117,10 @@ function timeTag(ts, gap = 0) {
  */
 export function toApiMessages(messages, system, { web = false, time = false } = {}) {
   const out = [];
-  if (system && system.trim()) {
-    out.push({ role: 'system', content: system.trim() + (time ? TIME_RULE : '') });
-  } else if (time) {
-    out.push({ role: 'system', content: TIME_RULE.trim() });
-  }
+  const base = system && system.trim() ? system.trim() : '';
+  const systemParts = [base, CHAT_STYLE];
+  if (time) systemParts.push(TIME_RULE.trim());
+  out.push({ role: 'system', content: systemParts.filter(Boolean).join('\n\n') });
 
   let prevAt = 0;
   for (const m of messages) {

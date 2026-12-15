@@ -7,12 +7,12 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js?v=8';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=8';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=8';
-import { VoiceRecorder } from './asr.js?v=8';
+} from './store.js?v=9';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=9';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=9';
+import { VoiceRecorder } from './asr.js?v=9';
 
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -761,7 +761,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png?v=8" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=9" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
