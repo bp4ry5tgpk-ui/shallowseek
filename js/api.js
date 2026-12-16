@@ -3,7 +3,7 @@
    Contract verified against api-docs.deepseek.com (2026-12).
    ============================================================ */
 
-import { CHAT_STYLE } from './style.js?v=9';
+import { CHAT_STYLE } from './style.js?v=10';
 
 const DEFAULT_BASE = 'https://api.deepseek.com';
 

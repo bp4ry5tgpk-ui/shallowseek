@@ -7,12 +7,12 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js?v=9';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=9';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=9';
-import { VoiceRecorder } from './asr.js?v=9';
+} from './store.js?v=10';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=10';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=10';
+import { VoiceRecorder } from './asr.js?v=10';
 
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -761,7 +761,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png?v=9" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=10" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
@@ -1727,9 +1727,10 @@ function bindEvents() {
 
   el.photoBtn.addEventListener('click', () => el.fileInput.click());
   el.fileInput.addEventListener('change', async () => {
-    const files = el.fileInput.files;
+    // Copy first: resetting value clears the live FileList on Safari.
+    const files = Array.from(el.fileInput.files || []);
     el.fileInput.value = '';
-    if (files && files.length) await addFiles(files);
+    if (files.length) await addFiles(files);
   });
 
   el.micBtn.addEventListener('click', toggleRecording);

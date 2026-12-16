@@ -1,7 +1,7 @@
 /* shallowseek service worker — app shell only, API calls always go to the network. */
 
-const VERSION = 'shallowseek-v9';
-const V = '?v=9';
+const VERSION = 'shallowseek-v10';
+const V = '?v=10';
 const SHELL = [
   './',
   './index.html',
