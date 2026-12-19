@@ -529,7 +529,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 [data-theme="wechat"] .msg--assistant .msg__avatar {
   background: #0b0b0c url("./icons/icon-192.png") center / cover no-repeat;
 }
-[data-theme="wechat"] .msg--user .msg__avatar::after { content: "X"; }
+[data-theme="wechat"] .msg--user .msg__avatar {
+  background: #fff url("./icons/xavier-avatar.png") center / cover no-repeat;
+}
 [data-theme="wechat"] .msg__body {
   position: relative;
   max-width: min(78%, 560px);
