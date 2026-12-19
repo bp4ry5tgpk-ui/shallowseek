@@ -7,13 +7,18 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js?v=11';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=11';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=11';
-import { VoiceRecorder } from './asr.js?v=11';
-import { buildChatArchive } from './archive.js?v=11';
+} from './store.js?v=12';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=12';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=12';
+import { VoiceRecorder } from './asr.js?v=12';
+import { buildChatArchive } from './archive.js?v=12';
+import {
+  isIOSDevice, isStandaloneIOS, resolveAppHeight, keyboardLikelyOpen,
+} from './viewport.js?v=12';
 
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
+const IS_IOS = isIOSDevice();
+const STANDALONE_IOS = isStandaloneIOS();
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -214,6 +219,7 @@ async function boot() {
   cacheEls();
   applyTheme(state.settings);
   bindEvents();
+  syncViewport();
   fillSettingsForm();
   await initStorage();
   state.memoryOnly = isMemoryMode();
@@ -764,7 +770,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png?v=11" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=12" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
@@ -1668,11 +1674,40 @@ function closeSidebar() {
 
 /* ------------------------------------------------------------ viewport */
 
+let viewportResetTimers = [];
+
+function resetWindowScroll() {
+  try {
+    window.scrollTo(0, 0);
+    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
+    if (document.body.scrollTop) document.body.scrollTop = 0;
+  } catch { /* ignore */ }
+}
+
+function scheduleViewportReset() {
+  if (!IS_IOS) return;
+  resetWindowScroll();
+  for (const id of viewportResetTimers) clearTimeout(id);
+  viewportResetTimers = [16, 50, 100, 220, 400].map((ms) => setTimeout(resetWindowScroll, ms));
+}
+
 function syncViewport() {
   const vv = window.visualViewport;
   if (!vv) return;
   if (vv.scale > 1.05) return;
-  document.documentElement.style.setProperty('--app-h', Math.round(vv.height) + 'px');
+  const keyboardOpen = keyboardLikelyOpen(vv, window);
+  const height = resolveAppHeight({
+    standaloneIOS: STANDALONE_IOS,
+    keyboardOpen,
+    vvHeight: vv.height,
+  });
+  const rootStyle = document.documentElement.style;
+  // In standalone iOS 100vh is the full screen; 100dvh/visualViewport are
+  // about one status-bar too short on cold start. Only use the visual
+  // viewport height while the software keyboard is actually up.
+  if (height) rootStyle.setProperty('--app-h', height);
+  else rootStyle.removeProperty('--app-h');
+  if (IS_IOS && (keyboardOpen || STANDALONE_IOS)) scheduleViewportReset();
   if (state.stick) scrollToBottom();
 }
 
@@ -1931,11 +1966,31 @@ function bindEvents() {
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', syncViewport);
     window.visualViewport.addEventListener('scroll', () => {
+      if (STANDALONE_IOS) scheduleViewportReset();
       if (state.stick) scrollToBottom();
     });
   }
 
+  if (IS_IOS) {
+    const isTextEntry = (target) => !!(target && typeof target.matches === 'function'
+      && target.matches('textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="file"]), [contenteditable="true"]'));
+    document.addEventListener('focusin', (event) => {
+      if (isTextEntry(event.target)) scheduleViewportReset();
+    });
+    document.addEventListener('focusout', (event) => {
+      if (!isTextEntry(event.target)) return;
+      scheduleViewportReset();
+      setTimeout(syncViewport, 100);
+      setTimeout(syncViewport, 350);
+    });
+    window.addEventListener('pageshow', () => {
+      syncViewport();
+      scheduleViewportReset();
+    });
+  }
+
   window.addEventListener('resize', () => {
+    syncViewport();
     autoGrow();
     if (!mqNarrow.matches) el.sidebar.classList.remove('is-open');
     else el.scrim.hidden = !el.sidebar.classList.contains('is-open');
@@ -1964,6 +2019,9 @@ function bindEvents() {
       saveDraft();
       saveDrafts();
       if (state.conv && !state.streaming) persist();
+    } else if (IS_IOS) {
+      syncViewport();
+      scheduleViewportReset();
     }
   });
 
