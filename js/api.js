@@ -3,7 +3,7 @@
    Contract verified against api-docs.deepseek.com (2026-12).
    ============================================================ */
 
-import { CHAT_STYLE } from './style.js?v=10';
+import { CHAT_STYLE } from './style.js?v=11';
 
 const DEFAULT_BASE = 'https://api.deepseek.com';
 
@@ -114,11 +114,13 @@ function timeTag(ts, gap = 0) {
  * every historical assistant turn (empty string when thinking was off).
  * `time` tags each user message with its send time so the model can see the
  * clock without altering anything stored or displayed.
+ * `archive` is the transcript of other conversations (cross-chat memory).
  */
-export function toApiMessages(messages, system, { web = false, time = false } = {}) {
+export function toApiMessages(messages, system, { web = false, time = false, archive = '' } = {}) {
   const out = [];
   const base = system && system.trim() ? system.trim() : '';
   const systemParts = [base, CHAT_STYLE];
+  if (archive) systemParts.push(archive);
   if (time) systemParts.push(TIME_RULE.trim());
   out.push({ role: 'system', content: systemParts.filter(Boolean).join('\n\n') });
 

@@ -7,12 +7,13 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js?v=10';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=10';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=10';
-import { VoiceRecorder } from './asr.js?v=10';
+} from './store.js?v=11';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=11';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=11';
+import { VoiceRecorder } from './asr.js?v=11';
+import { buildChatArchive } from './archive.js?v=11';
 
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -51,6 +52,7 @@ const state = {
   listToken: 0,
   memoryOnly: false,
   exportJson: null,
+  archiveCache: { key: '', text: '' },
   removedIds: new Set(),
   drafts: new Map(),
 };
@@ -176,7 +178,7 @@ function cacheEls() {
     'newChatBtn', 'newChatTop', 'menuBtn', 'sidebarClose', 'settingsBtn',
     'settingsDlg', 'settingsClose', 'settingsDone', 'setKey', 'setModel',
     'setBase', 'setSystem', 'setFont', 'fontOut', 'themeSeg', 'effortSeg', 'setEnterSend',
-    'setThink', 'setWeb', 'toggleKey', 'searchInput', 'input', 'sendBtn',
+    'setThink', 'setWeb', 'setCross', 'toggleKey', 'searchInput', 'input', 'sendBtn',
     'micBtn', 'photoBtn', 'thinkChip', 'webChip', 'attachRow', 'composer',
     'scrollPill', 'topbar', 'offlineBar', 'toast', 'exportBtn', 'exportAllBtn',
     'clearAllBtn', 'usageHint', 'saveNote', 'promptDlg', 'promptTitle',
@@ -725,6 +727,7 @@ async function importBackup(text) {
   }
   await refreshList();
   state.exportJson = null;
+  state.archiveCache = { key: '', text: '' };
   toast(`已导入 ${imported} 个对话`);
 }
 
@@ -761,7 +764,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png?v=10" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=11" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
@@ -786,6 +789,14 @@ function messageEl(msg) {
   article.className = 'msg msg--' + (msg.role === 'user' ? 'user' : 'assistant');
   article.dataset.id = msg.id;
 
+  const avatar = document.createElement('div');
+  avatar.className = 'msg__avatar';
+  avatar.setAttribute('aria-hidden', 'true');
+
+  const col = document.createElement('div');
+  col.className = 'msg__col';
+  article.append(avatar, col);
+
   if (msg.images && msg.images.length) {
     const picker = document.createElement('div');
     picker.className = 'msg__images';
@@ -797,11 +808,11 @@ function messageEl(msg) {
       img.addEventListener('click', () => openImage(src));
       picker.append(img);
     }
-    article.append(picker);
+    col.append(picker);
   }
 
   if (msg.role === 'assistant' && msg.reasoning) {
-    article.append(thinkEl(msg.reasoning, !!msg.streaming));
+    col.append(thinkEl(msg.reasoning, !!msg.streaming));
   }
 
   const body = document.createElement('div');
@@ -816,19 +827,19 @@ function messageEl(msg) {
       body.append(caret);
     }
   }
-  article.append(body);
+  col.append(body);
 
   if (msg.citations && msg.citations.length) {
     const cites = citationsEl(msg.citations);
-    if (cites) article.append(cites);
+    if (cites) col.append(cites);
   }
-  if (msg.error) article.append(errorEl(msg));
+  if (msg.error) col.append(errorEl(msg));
 
   const actions = actionsEl(msg);
-  if (actions) article.append(actions);
+  if (actions) col.append(actions);
 
   const meta = metaEl(msg);
-  if (meta) article.append(meta);
+  if (meta) col.append(meta);
 
   return article;
 }
@@ -977,6 +988,7 @@ function mountLive(msg) {
   state.live = {
     msg,
     article,
+    col: article.querySelector('.msg__col'),
     body: article.querySelector('.msg__body'),
     think: article.querySelector('.think'),
     status: article.querySelector('.live-status'),
@@ -1003,14 +1015,14 @@ function paintLive() {
   if (!live.body) {
     const body = document.createElement('div');
     body.className = 'msg__body md';
-    live.article.append(body);
+    (live.col || live.article).append(body);
     live.body = body;
   }
 
   if (msg.reasoning) {
     if (!live.think) {
       const node = thinkEl(msg.reasoning, true);
-      live.article.insertBefore(node, live.body);
+      (live.col || live.article).insertBefore(node, live.body);
       live.think = node;
     }
     const body = live.think._body;
@@ -1134,6 +1146,24 @@ function titleFrom(text, imageCount) {
   return imageCount ? '图片对话' : '新对话';
 }
 
+async function buildCrossChatArchive(currentConv) {
+  const others = state.list.filter((c) => !currentConv || c.id !== currentConv.id);
+  if (!others.length) return '';
+  const key = others.map((c) => `${c.id}:${c.updatedAt}`).join('|');
+  if (state.archiveCache.key === key) return state.archiveCache.text;
+  let bodies;
+  try {
+    bodies = await Promise.all(others.map((c) => loadMessages(c.id).catch(() => [])));
+  } catch (err) {
+    console.warn(err);
+    return '';
+  }
+  const convs = others.map((c, i) => ({ ...c, messages: bodies[i] }));
+  const text = buildChatArchive(convs);
+  state.archiveCache = { key, text };
+  return text;
+}
+
 async function runAssistant(targetConv) {
   const conv = targetConv || state.conv;
   if (!conv || state.streaming) return;
@@ -1163,7 +1193,19 @@ async function runAssistant(targetConv) {
     mountLive(assistant);
   }
 
-  const history = toApiMessages(conv.messages.slice(0, -1), conv.system, { web: !!conv.web, time: true });
+  let archive = '';
+  if (state.settings.crossChat !== false) {
+    try {
+      archive = await buildCrossChatArchive(conv);
+    } catch (err) {
+      console.warn(err);
+    }
+  }
+  const history = toApiMessages(conv.messages.slice(0, -1), conv.system, {
+    web: !!conv.web,
+    time: true,
+    archive,
+  });
   let ttft = 0;
   const startedAt = Date.now();
 
@@ -1509,8 +1551,9 @@ function fillSettingsForm() {
   el.setEnterSend.checked = !!s.enterSend;
   el.setThink.checked = !!s.think;
   el.setWeb.checked = !!s.web;
+  el.setCross.checked = s.crossChat !== false;
   $$('#themeSeg button').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.theme === (s.theme || 'dark')));
+    b.setAttribute('aria-pressed', String(b.dataset.theme === (s.theme || 'wechat')));
   });
   $$('#effortSeg button').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.effort === (s.effort || 'high')));
@@ -1537,6 +1580,7 @@ function readSettingsForm() {
     enterSend: el.setEnterSend.checked,
     think: el.setThink.checked,
     web: el.setWeb.checked,
+    crossChat: el.setCross.checked,
     effort: ($$('#effortSeg button[aria-pressed="true"]')[0] || {}).dataset?.effort
       || state.settings.effort || 'high',
   };
@@ -1789,7 +1833,7 @@ function bindEvents() {
       el.promptDlg.close('ok');
     }
   });
-  [el.setEnterSend, el.setThink, el.setWeb].forEach((input) =>
+  [el.setEnterSend, el.setThink, el.setWeb, el.setCross].forEach((input) =>
     input.addEventListener('change', () => persistSettings())
   );
   $$('#themeSeg button').forEach((btn) => {
@@ -1850,6 +1894,7 @@ function bindEvents() {
     saveDrafts();
     await clearAllConversations();
     state.exportJson = null;
+    state.archiveCache = { key: '', text: '' };
     state.list = [];
     renderSidebar();
     startNewChat();

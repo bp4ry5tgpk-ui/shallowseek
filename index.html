@@ -13,17 +13,17 @@
 <meta name="apple-mobile-web-app-title" content="shallowseek">
 <meta name="format-detection" content="telephone=no">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src https: http:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'">
-<link rel="manifest" href="./manifest.webmanifest?v=10">
-<link rel="apple-touch-icon" href="./icons/icon-180.png?v=10">
-<link rel="icon" href="./icons/icon-192.png?v=10" type="image/png">
-<link rel="stylesheet" href="./app.css?v=10">
+<link rel="manifest" href="./manifest.webmanifest?v=11">
+<link rel="apple-touch-icon" href="./icons/icon-180.png?v=11">
+<link rel="icon" href="./icons/icon-192.png?v=11" type="image/png">
+<link rel="stylesheet" href="./app.css?v=11">
 <script>
   // Apply saved theme before first paint to avoid a flash of the wrong background.
   try {
     var s = JSON.parse(localStorage.getItem('flash.settings') || '{}');
-    var t = s.theme || 'dark';
+    var t = s.chatThemeMigrated ? (s.theme || 'wechat') : 'wechat';
     var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t === 'wechat' ? 'wechat' : (dark ? 'dark' : 'light');
     if (s.fontSize) document.documentElement.style.setProperty('--reading-size', s.fontSize + 'px');
   } catch (e) {}
 </script>
@@ -62,7 +62,7 @@
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="对话列表">
     <div class="sidebar__head">
-      <div class="wordmark"><img class="wordmark__mark" src="./icons/icon-192.png?v=10" alt="">shallowseek</div>
+      <div class="wordmark"><img class="wordmark__mark" src="./icons/icon-192.png?v=11" alt="">shallowseek</div>
       <button class="icon-btn sidebar__close" id="sidebarClose" aria-label="收起侧栏">
         <svg><use href="#i-close"/></svg>
       </button>
@@ -190,9 +190,10 @@
         <div class="field">
           <span class="field__label">主题</span>
           <div class="segmented" id="themeSeg" role="group" aria-label="主题">
-            <button type="button" data-theme="dark" role="radio">深色</button>
-            <button type="button" data-theme="light" role="radio">浅色</button>
-            <button type="button" data-theme="system" role="radio">跟随系统</button>
+            <button type="button" data-theme="wechat">微信</button>
+            <button type="button" data-theme="dark">深色</button>
+            <button type="button" data-theme="light">浅色</button>
+            <button type="button" data-theme="system">跟随系统</button>
           </div>
         </div>
         <label class="field">
@@ -226,6 +227,12 @@
           <input id="setWeb" type="checkbox">
           <i></i>
         </label>
+        <label class="switch">
+          <span>跨对话记忆 <small>（读取其他对话）</small></span>
+          <input id="setCross" type="checkbox">
+          <i></i>
+        </label>
+        <p class="field__hint hint-tight">开启后，每次请求会把其他对话的聊天记录作为回忆一起发给模型；超过 15 万字时只带最近的部分。</p>
       </section>
 
       <section class="group">
@@ -283,6 +290,6 @@
 <script src="./vendor/marked.min.js"></script>
 <script src="./vendor/prism.min.js"></script>
 <script src="./vendor/prism-langs.min.js"></script>
-<script type="module" src="./js/app.js?v=10"></script>
+<script type="module" src="./js/app.js?v=11"></script>
 </body>
 </html>

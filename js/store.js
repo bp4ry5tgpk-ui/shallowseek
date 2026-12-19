@@ -2,7 +2,7 @@
    store.js — settings (localStorage) + conversations (IndexedDB)
    ============================================================ */
 
-import { DEFAULT_PERSONA } from './persona.js?v=10';
+import { DEFAULT_PERSONA } from './persona.js?v=11';
 
 const SETTINGS_KEY = 'flash.settings';
 const DB_NAME = 'flash';
@@ -14,11 +14,13 @@ export const DEFAULT_SETTINGS = {
   model: 'deepseek-flash',
   system: DEFAULT_PERSONA,
   personaSeeded: true,
-  theme: 'dark',
+  theme: 'wechat',
+  chatThemeMigrated: true,
   fontSize: 17,
   enterSend: false,
   think: false,
   web: false,
+  crossChat: true,
   effort: 'high',
 };
 
@@ -32,9 +34,13 @@ export function loadSettings() {
       }
       merged.personaSeeded = true;
     }
+    if (!raw.chatThemeMigrated) {
+      merged.theme = 'wechat';
+      merged.chatThemeMigrated = true;
+    }
     return merged;
   } catch {
-    return { ...DEFAULT_SETTINGS, personaSeeded: true };
+    return { ...DEFAULT_SETTINGS, personaSeeded: true, chatThemeMigrated: true };
   }
 }
 
@@ -50,16 +56,20 @@ export function saveSettings(settings) {
 }
 
 export function applyTheme(settings) {
-  const wantsDark =
-    settings.theme === 'dark' ||
-    (settings.theme === 'system' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = wantsDark ? 'dark' : 'light';
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const theme = settings.theme || 'wechat';
+  let resolved = 'wechat';
+  if (theme === 'dark') resolved = 'dark';
+  else if (theme === 'light') resolved = 'light';
+  else if (theme === 'system') resolved = prefersDark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = resolved;
   document.documentElement.style.setProperty('--reading-size', settings.fontSize + 'px');
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', wantsDark ? '#0a0a0b' : '#fbfbfa');
+  if (meta) {
+    meta.setAttribute('content', resolved === 'dark' ? '#0a0a0b' : resolved === 'wechat' ? '#ededed' : '#fbfbfa');
+  }
   const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-  if (statusMeta) statusMeta.setAttribute('content', wantsDark ? 'black-translucent' : 'default');
+  if (statusMeta) statusMeta.setAttribute('content', resolved === 'dark' ? 'black-translucent' : 'default');
 }
 
 /* ------------------------------------------------------------ storage */
