@@ -135,7 +135,7 @@ shallowseek/
 ├── app.css                 样式（暗色/浅色主题、响应式）
 ├── manifest.webmanifest    PWA manifest
 ├── sw.js                   离线缓存
-├── icons/                  应用图标 + Xavier 头像（xavier-avatar.png）
+├── icons/                  应用图标 + 绘的头像（hui-avatar.png）
 ├── js/
 │   ├── app.js              UI 状态机、渲染、事件
 │   ├── api.js              流式对话 + ASR 接口

@@ -7,16 +7,16 @@ import {
   listConversations, loadMessages, saveConversation,
   deleteConversation, clearAllConversations, estimateUsage,
   touchConversation, isMemoryMode,
-} from './store.js?v=13';
-import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=13';
-import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=13';
-import { VoiceRecorder } from './asr.js?v=13';
-import { buildChatArchive } from './archive.js?v=13';
+} from './store.js?v=14';
+import { renderMarkdown, escapeHtml, conversationToMarkdown } from './markdown.js?v=14';
+import { chatStream, transcribe, toApiMessages, ApiError } from './api.js?v=14';
+import { VoiceRecorder } from './asr.js?v=14';
+import { buildChatArchive } from './archive.js?v=14';
 import {
   isIOSDevice, isStandaloneIOS, resolveAppHeight, keyboardLikelyOpen,
-} from './viewport.js?v=13';
+} from './viewport.js?v=14';
 
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 const IS_IOS = isIOSDevice();
 const STANDALONE_IOS = isStandaloneIOS();
 
@@ -770,7 +770,7 @@ function emptyStateEl() {
   const wrap = document.createElement('div');
   wrap.className = 'empty';
   wrap.innerHTML = `
-    <img class="empty__mark" src="./icons/icon-192.png?v=13" alt="">
+    <img class="empty__mark" src="./icons/icon-192.png?v=14" alt="">
     <h1 class="empty__title">问点什么</h1>
     <p class="empty__sub">DeepSeek V4.1 Flash · 只在你的设备上保存</p>
     <div class="suggestions">
